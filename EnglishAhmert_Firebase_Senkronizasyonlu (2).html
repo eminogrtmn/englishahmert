@@ -1,0 +1,2022 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>İngilizce Kelime Öğrenme Uygulaması</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Nunito & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Nunito', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              200: '#c7d2fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              purple: '#7c3aed',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Nunito', sans-serif;
+    }
+
+    /* 3D Kelime Kartı Çevirme Animasyonu */
+    .perspective-1000 {
+      perspective: 1200px;
+    }
+
+    .card-inner {
+      position: relative;
+      width: 100%;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+
+    .card-inner.is-flipped {
+      transform: rotateY(180deg);
+    }
+
+    .card-face {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+
+    .card-back {
+      transform: rotateY(180deg);
+    }
+
+    /* Yumuşak Ekran Geçişi */
+    .screen-enter {
+      animation: fadeSlideUp 0.25s ease-out forwards;
+    }
+
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-800 select-none">
+
+  <!-- Üst Gezinme Çubuğu (Sade ve Bağlama Duyarlı) -->
+  <header id="app-header" class="w-full bg-white border-b border-slate-200/80 sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
+      <div id="header-left" class="flex items-center gap-2 sm:gap-3">
+        <!-- Dinamik: Ana sayfada logo, alt sayfalarda Geri butonu -->
+      </div>
+
+      <div id="header-center" class="flex-1 text-center truncate px-2">
+        <!-- Dinamik: Aktif sayfa başlığı -->
+      </div>
+
+      <div id="header-right" class="flex items-center gap-2">
+        <!-- Dinamik: Ana Sayfa butonu ve Ses Efekti Anahtarı -->
+      </div>
+    </div>
+  </header>
+
+  <!-- Ana İçerik Alanı (Her seferinde yalnızca tek bir ekran görünür) -->
+  <main id="app-main" class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 flex flex-col justify-center">
+    <!-- Aktif ekran JS ile buraya render edilir -->
+  </main>
+
+  <!-- Özel Bildirim Kutusu (alert() yerine) -->
+  <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-3">
+    <div id="toast-content" class="bg-slate-900 text-white px-5 py-3 rounded-2xl text-sm sm:text-base font-medium shadow-lg flex items-center gap-2.5">
+    </div>
+  </div>
+
+  <!-- Firebase compat SDK: mevcut tek dosyalık HTML yapısıyla uyumlu -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. AÇIK KAYNAK GITHUB CDN GÖRSEL & VERİ YAPILANDIRMASI
+     * ============================================================================
+     * - Kelime Verisi: GitHub Gist üzerindeki açık kaynak Oxford 3000 EN-TR JSON
+     * - Vektörel Görseller: Google Noto Emoji açık kaynak GitHub CDN (jsDelivr)
+     */
+    const GITHUB_SOURCES = {
+      OXFORD_3000_JSON: 'https://gist.githubusercontent.com/CagriAldemir/b5313cc134c07dc9c41951999252231b/raw/oxford_3000.json',
+      NOTO_SVG_BASE: 'https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@main/svg/emoji_u'
+    };
+
+    /**
+     * Emoji karakterini Google Noto Emoji GitHub CDN SVG adresine dönüştürür.
+     * Örn: '🦁' -> 'https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@main/svg/emoji_u1f981.svg'
+     */
+    function getNotoSvgUrl(emojiChar) {
+      if (!emojiChar) return '';
+      const codePoints = [];
+      for (const symbol of emojiChar) {
+        const cp = symbol.codePointAt(0);
+        // Variation Selector-16 (fe0f) Noto dosya adlarında atlanır
+        if (cp && cp !== 0xfe0f) {
+          codePoints.push(cp.toString(16).toLowerCase());
+        }
+      }
+      if (codePoints.length === 0) return '';
+      return `${GITHUB_SOURCES.NOTO_SVG_BASE}${codePoints.join('_')}.svg`;
+    }
+
+    /**
+     * Görsel yüklenemezse kırık resim yerine temiz vektörel yedek gösterir.
+     */
+    function renderVectorCardVisual(emojiChar, sizeClasses = 'w-24 h-24 sm:w-28 sm:h-28') {
+      const svgUrl = getNotoSvgUrl(emojiChar);
+      const fallbackText = emojiChar || '📘';
+      return `
+        <div class="${sizeClasses} mx-auto rounded-3xl bg-indigo-50/80 border border-indigo-100 flex items-center justify-center p-3 relative overflow-hidden">
+          <img
+            src="${svgUrl}"
+            alt=""
+            loading="lazy"
+            class="w-full h-full object-contain pointer-events-none"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+          />
+          <div style="display:none;" class="w-full h-full items-center justify-center text-5xl sm:text-6xl">
+            ${fallbackText}
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * ============================================================================
+     * 2. KATEGORİLER VE İLKOKUL SEVİYESİ SEMANTİK SINIFLANDIRICI
+     * ============================================================================
+     */
+    const CATEGORIES = [
+      { id: 'animals', name: 'Hayvanlar', emoji: '🦁', color: 'bg-amber-50 text-amber-700 border-amber-200' },
+      { id: 'fruits_veggies', name: 'Meyve & Sebze', emoji: '🍎', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+      { id: 'food_drink', name: 'Yiyecek & İçecek', emoji: '🥛', color: 'bg-orange-50 text-orange-700 border-orange-200' },
+      { id: 'colors_shapes', name: 'Renkler & Şekiller', emoji: '🎨', color: 'bg-pink-50 text-pink-700 border-pink-200' },
+      { id: 'school', name: 'Okul & Eşyalar', emoji: '🎒', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+      { id: 'family_people', name: 'Aile & İnsanlar', emoji: '👨‍👩‍👧‍👦', color: 'bg-purple-50 text-purple-700 border-purple-200' },
+      { id: 'body', name: 'Vücudumuz', emoji: '🖐️', color: 'bg-rose-50 text-rose-700 border-rose-200' },
+      { id: 'home', name: 'Ev & Odalar', emoji: '🏠', color: 'bg-teal-50 text-teal-700 border-teal-200' },
+      { id: 'nature_weather', name: 'Doğa & Hava', emoji: '☀️', color: 'bg-sky-50 text-sky-700 border-sky-200' },
+      { id: 'vehicles', name: 'Taşıtlar', emoji: '🚗', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      { id: 'clothes', name: 'Giysiler', emoji: '👕', color: 'bg-violet-50 text-violet-700 border-violet-200' },
+      { id: 'verbs_adjectives', name: 'Fiiller & Sıfatlar', emoji: '⚡', color: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200' },
+      { id: 'oxford_general', name: 'Genel Kelime Havuzu', emoji: '📚', color: 'bg-slate-100 text-slate-700 border-slate-200' }
+    ];
+
+    /**
+     * GitHub'dan gelen Oxford 3000 kelimelerini ilkokul kategorilerine ve
+     * doğru GitHub Noto Emoji vektörlerine eşleştiren semantik sözlük.
+     */
+    const WORD_ENRICHMENT_MAP = {
+      // Hayvanlar
+      'cat': { cat: 'animals', emoji: '🐱', type: 'isim', tr: 'kedi', exEn: 'The little cat is sleeping on the sofa.', exTr: 'Küçük kedi koltukta uyuyor.' },
+      'dog': { cat: 'animals', emoji: '🐶', type: 'isim', tr: 'köpek', exEn: 'My dog loves running in the park.', exTr: 'Köpeğim parkta koşmayı çok sever.' },
+      'bird': { cat: 'animals', emoji: '🐦', type: 'isim', tr: 'kuş', exEn: 'A blue bird is singing in the tree.', exTr: 'Mavi bir kuş ağaçta şarkı söylüyor.' },
+      'fish': { cat: 'animals', emoji: '🐠', type: 'isim', tr: 'balık', exEn: 'Colorful fish swim in the sea.', exTr: 'Renkli balıklar denizde yüzer.' },
+      'horse': { cat: 'animals', emoji: '🐴', type: 'isim', tr: 'at', exEn: 'The brown horse runs very fast.', exTr: 'Kahverengi at çok hızlı koşar.' },
+      'cow': { cat: 'animals', emoji: '🐮', type: 'isim', tr: 'inek', exEn: 'The cow gives us fresh milk.', exTr: 'İnek bize taze süt verir.' },
+      'sheep': { cat: 'animals', emoji: '🐑', type: 'isim', tr: 'koyun', exEn: 'There are five white sheep on the farm.', exTr: 'Çiftlikte beş beyaz koyun var.' },
+      'rabbit': { cat: 'animals', emoji: '🐰', type: 'isim', tr: 'tavşan', exEn: 'The white rabbit eats a carrot.', exTr: 'Beyaz tavşan havuç yiyor.' },
+      'lion': { cat: 'animals', emoji: '🦁', type: 'isim', tr: 'aslan', exEn: 'The lion is a strong wild animal.', exTr: 'Aslan güçlü bir vahşi hayvandır.' },
+      'tiger': { cat: 'animals', emoji: '🐯', type: 'isim', tr: 'kaplan', exEn: 'A tiger has orange and black stripes.', exTr: 'Kaplanın turuncu ve siyah çizgileri vardır.' },
+      'elephant': { cat: 'animals', emoji: '🐘', type: 'isim', tr: 'fil', exEn: 'An elephant has very big ears.', exTr: 'Filin çok büyük kulakları vardır.' },
+      'monkey': { cat: 'animals', emoji: '🐵', type: 'isim', tr: 'maymun', exEn: 'The funny monkey climbs the tall tree.', exTr: 'Komik maymun uzun ağaca tırmanıyor.' },
+      'bear': { cat: 'animals', emoji: '🐻', type: 'isim', tr: 'ayı', exEn: 'A brown bear lives in the forest.', exTr: 'Kahverengi bir ayı ormanda yaşar.' },
+      'duck': { cat: 'animals', emoji: '🦆', type: 'isim', tr: 'ördek', exEn: 'The yellow duck swims in the lake.', exTr: 'Sarı ördek gölde yüzüyor.' },
+      'chicken': { cat: 'animals', emoji: '🐔', type: 'isim', tr: 'tavuk', exEn: 'The chicken lays fresh eggs.', exTr: 'Tavuk taze yumurtalar yumurtlar.' },
+      'pig': { cat: 'animals', emoji: '🐷', type: 'isim', tr: 'domuz', exEn: 'The pink pig is on the farm.', exTr: 'Pembe domuz çiftlikte.' },
+      'mouse': { cat: 'animals', emoji: '🐭', type: 'isim', tr: 'fare', exEn: 'The tiny mouse likes yellow cheese.', exTr: 'Minik fare sarı peyniri sever.' },
+      'snake': { cat: 'animals', emoji: '🐍', type: 'isim', tr: 'yılan', exEn: 'A green snake moves on the grass.', exTr: 'Yeşil bir yılan çimlerin üzerinde hareket ediyor.' },
+      'frog': { cat: 'animals', emoji: '🐸', type: 'isim', tr: 'kurbağa', exEn: 'The green frog jumps into the water.', exTr: 'Yeşil kurbağa suya zıplar.' },
+      'bee': { cat: 'animals', emoji: '🐝', type: 'isim', tr: 'arı', exEn: 'The busy bee makes sweet honey.', exTr: 'Çalışkan arı tatlı bal yapar.' },
+      'butterfly': { cat: 'animals', emoji: '🦋', type: 'isim', tr: 'kelebek', exEn: 'Look at the colorful butterfly!', exTr: 'Renkli kelebeğe bak!' },
+      'turtle': { cat: 'animals', emoji: '🐢', type: 'isim', tr: 'kaplumbağa', exEn: 'The turtle walks very slowly.', exTr: 'Kaplumbağa çok yavaş yürür.' },
+      'whale': { cat: 'animals', emoji: '🐋', type: 'isim', tr: 'balina', exEn: 'The blue whale is the biggest animal.', exTr: 'Mavi balina en büyük hayvandır.' },
+      'dolphin': { cat: 'animals', emoji: '🐬', type: 'isim', tr: 'yunus', exEn: 'Dolphins are smart and friendly.', exTr: 'Yunuslar akıllı ve arkadaş canlısıdır.' },
+      'penguin': { cat: 'animals', emoji: '🐧', type: 'isim', tr: 'penguen', exEn: 'Penguins live in cold icy places.', exTr: 'Penguenler soğuk buzlu yerlerde yaşar.' },
+      'owl': { cat: 'animals', emoji: '🦉', type: 'isim', tr: 'baykuş', exEn: 'An owl has big round eyes.', exTr: 'Baykuşun büyük yuvarlak gözleri vardır.' },
+      'fox': { cat: 'animals', emoji: '🦊', type: 'isim', tr: 'tilki', exEn: 'The red fox has a fluffy tail.', exTr: 'Kızıl tilkinin kabarık bir kuyruğu vardır.' },
+      'wolf': { cat: 'animals', emoji: '🐺', type: 'isim', tr: 'kurt', exEn: 'Wolves live together in the forest.', exTr: 'Kurtlar ormanda bir arada yaşar.' },
+      'shark': { cat: 'animals', emoji: '🦈', type: 'isim', tr: 'köpek balığı', exEn: 'A shark swims fast in the ocean.', exTr: 'Köpek balığı okyanusta hızlı yüzer.' },
+      'spider': { cat: 'animals', emoji: '🕷️', type: 'isim', tr: 'örümcek', exEn: 'A spider has eight thin legs.', exTr: 'Örümceğin sekiz ince bacağı vardır.' },
+
+      // Meyve & Sebze
+      'apple': { cat: 'fruits_veggies', emoji: '🍎', type: 'isim', tr: 'elma', exEn: 'I eat a red apple every day.', exTr: 'Her gün kırmızı bir elma yerim.' },
+      'banana': { cat: 'fruits_veggies', emoji: '🍌', type: 'isim', tr: 'muz', exEn: 'Monkeys love sweet yellow bananas.', exTr: 'Maymunlar tatlı sarı muzları sever.' },
+      'orange': { cat: 'fruits_veggies', emoji: '🍊', type: 'isim', tr: 'portakal', exEn: 'Fresh orange juice is very healthy.', exTr: 'Taze portakal suyu çok sağlıklıdır.' },
+      'strawberry': { cat: 'fruits_veggies', emoji: '🍓', type: 'isim', tr: 'çilek', exEn: 'Strawberries are sweet and red.', exTr: 'Çilekler tatlı ve kırmızıdır.' },
+      'grape': { cat: 'fruits_veggies', emoji: '🍇', type: 'isim', tr: 'üzüm', exEn: 'Green grapes are juicy and sweet.', exTr: 'Yeşil üzümler sulu ve tatlıdır.' },
+      'watermelon': { cat: 'fruits_veggies', emoji: '🍉', type: 'isim', tr: 'karpuz', exEn: 'We eat cold watermelon in summer.', exTr: 'Yazın soğuk karpuz yeriz.' },
+      'lemon': { cat: 'fruits_veggies', emoji: '🍋', type: 'isim', tr: 'limon', exEn: 'A yellow lemon tastes very sour.', exTr: 'Sarı limonun tadı çok ekşidir.' },
+      'cherry': { cat: 'fruits_veggies', emoji: '🍒', type: 'isim', tr: 'kiraz', exEn: 'Cherries grow on trees in summer.', exTr: 'Kirazlar yazın ağaçlarda yetişir.' },
+      'pear': { cat: 'fruits_veggies', emoji: '🍐', type: 'isim', tr: 'armut', exEn: 'This green pear is soft and sweet.', exTr: 'Bu yeşil armut yumuşak ve tatlıdır.' },
+      'peach': { cat: 'fruits_veggies', emoji: '🍑', type: 'isim', tr: 'şeftali', exEn: 'The peach smells wonderful.', exTr: 'Şeftali harika kokuyor.' },
+      'pineapple': { cat: 'fruits_veggies', emoji: '🍍', type: 'isim', tr: 'ananas', exEn: 'Pineapple is a tropical fruit.', exTr: 'Ananas tropikal bir meyvedir.' },
+      'tomato': { cat: 'fruits_veggies', emoji: '🍅', type: 'isim', tr: 'domates', exEn: 'We put red tomatoes in the salad.', exTr: 'Salataya kırmızı domates koyarız.' },
+      'potato': { cat: 'fruits_veggies', emoji: '🥔', type: 'isim', tr: 'patates', exEn: 'Potatoes grow under the ground.', exTr: 'Patatesler toprağın altında yetişir.' },
+      'carrot': { cat: 'fruits_veggies', emoji: '🥕', type: 'isim', tr: 'havuç', exEn: 'Carrots are good for your eyes.', exTr: 'Havuçlar gözlerin için iyidir.' },
+      'onion': { cat: 'fruits_veggies', emoji: '🧅', type: 'isim', tr: 'soğan', exEn: 'Mom uses onion when cooking soup.', exTr: 'Annem çorba pişirirken soğan kullanır.' },
+      'corn': { cat: 'fruits_veggies', emoji: '🌽', type: 'isim', tr: 'mısır', exEn: 'Yellow corn is delicious.', exTr: 'Sarı mısır çok lezzetlidir.' },
+      'cucumber': { cat: 'fruits_veggies', emoji: '🥒', type: 'isim', tr: 'salatalık', exEn: 'I like fresh cucumber at breakfast.', exTr: 'Kahvaltıda taze salatalığı severim.' },
+      'mushroom': { cat: 'fruits_veggies', emoji: '🍄', type: 'isim', tr: 'mantar', exEn: 'Mushrooms grow after the rain.', exTr: 'Mantarlar yağmurdan sonra yetişir.' },
+
+      // Yiyecek & İçecek
+      'water': { cat: 'food_drink', emoji: '💧', type: 'isim', tr: 'su', exEn: 'Drink plenty of clean water every day.', exTr: 'Her gün bolca temiz su iç.' },
+      'milk': { cat: 'food_drink', emoji: '🥛', type: 'isim', tr: 'süt', exEn: 'I drink a glass of warm milk before bed.', exTr: 'Uyumadan önce bir bardak ılık süt içerim.' },
+      'bread': { cat: 'food_drink', emoji: '🍞', type: 'isim', tr: 'ekmek', exEn: 'Fresh bread smells great in the morning.', exTr: 'Taze ekmek sabahları harika kokar.' },
+      'cheese': { cat: 'food_drink', emoji: '🧀', type: 'isim', tr: 'peynir', exEn: 'I eat white cheese for breakfast.', exTr: 'Kahvaltıda beyaz peynir yerim.' },
+      'egg': { cat: 'food_drink', emoji: '🥚', type: 'isim', tr: 'yumurta', exEn: 'Eggs make our breakfast healthy.', exTr: 'Yumurtalar kahvaltımızı sağlıklı yapar.' },
+      'soup': { cat: 'food_drink', emoji: '🍲', type: 'isim', tr: 'çorba', exEn: 'Hot vegetable soup is good in winter.', exTr: 'Sıcak sebze çorbası kışın iyidir.' },
+      'rice': { cat: 'food_drink', emoji: '🍚', type: 'isim', tr: 'pirinç / pilav', exEn: 'We ate rice and chicken for dinner.', exTr: 'Akşam yemeğinde pilav ve tavuk yedik.' },
+      'cake': { cat: 'food_drink', emoji: '🎂', type: 'isim', tr: 'pasta / kek', exEn: 'There are eight candles on my birthday cake.', exTr: 'Doğum günü pastamda sekiz mum var.' },
+      'honey': { cat: 'food_drink', emoji: '🍯', type: 'isim', tr: 'bal', exEn: 'Sweet honey is made by bees.', exTr: 'Tatlı bal arılar tarafından yapılır.' },
+      'tea': { cat: 'food_drink', emoji: '🍵', type: 'isim', tr: 'çay', exEn: 'My parents drink tea after breakfast.', exTr: 'Annem ve babam kahvaltıdan sonra çay içer.' },
+      'juice': { cat: 'food_drink', emoji: '🧃', type: 'isim', tr: 'meyve suyu', exEn: 'Apple juice is my favorite drink.', exTr: 'Elma suyu en sevdiğim içecektir.' },
+      'chocolate': { cat: 'food_drink', emoji: '🍫', type: 'isim', tr: 'çikolata', exEn: 'I share my chocolate with my sister.', exTr: 'Çikolatamı kız kardeşimle paylaşırım.' },
+      'ice cream': { cat: 'food_drink', emoji: '🍦', type: 'isim', tr: 'dondurma', exEn: 'We love eating ice cream on sunny days.', exTr: 'Güneşli günlerde dondurma yemeyi severiz.' },
+      'salad': { cat: 'food_drink', emoji: '🥗', type: 'isim', tr: 'salata', exEn: 'Green salad is fresh and healthy.', exTr: 'Yeşil salata taze ve sağlıklıdır.' },
+      'sugar': { cat: 'food_drink', emoji: '🍬', type: 'isim', tr: 'şeker', exEn: 'Too much sugar is not good for teeth.', exTr: 'Çok fazla şeker dişler için iyi değildir.' },
+      'salt': { cat: 'food_drink', emoji: '🧂', type: 'isim', tr: 'tuz', exEn: 'Please pass the salt.', exTr: 'Lütfen tuzu uzatır mısın?' },
+      'butter': { cat: 'food_drink', emoji: '🧈', type: 'isim', tr: 'tereyağı', exEn: 'I put butter and honey on my bread.', exTr: 'Ekmeğime tereyağı ve bal sürerim.' },
+      'pizza': { cat: 'food_drink', emoji: '🍕', type: 'isim', tr: 'pizza', exEn: 'We had homemade pizza on Friday.', exTr: 'Cuma günü ev yapımı pizza yedik.' },
+
+      // Renkler & Şekiller
+      'red': { cat: 'colors_shapes', emoji: '🔴', type: 'sıfat', tr: 'kırmızı', exEn: 'The fire truck is bright red.', exTr: 'İtfaiye aracı parlak kırmızıdır.' },
+      'blue': { cat: 'colors_shapes', emoji: '🔵', type: 'sıfat', tr: 'mavi', exEn: 'The clear sky is blue today.', exTr: 'Açık gökyüzü bugün mavi.' },
+      'yellow': { cat: 'colors_shapes', emoji: '🟡', type: 'sıfat', tr: 'sarı', exEn: 'The bright sun is yellow.', exTr: 'Parlak güneş sarıdır.' },
+      'green': { cat: 'colors_shapes', emoji: '🟢', type: 'sıfat', tr: 'yeşil', exEn: 'The grass in the garden is green.', exTr: 'Bahçedeki çimler yeşildir.' },
+      'black': { cat: 'colors_shapes', emoji: '⚫', type: 'sıfat', tr: 'siyah', exEn: 'My school shoes are black.', exTr: 'Okul ayakkabılarım siyahtır.' },
+      'white': { cat: 'colors_shapes', emoji: '⚪', type: 'sıfat', tr: 'beyaz', exEn: 'Winter snow is soft and white.', exTr: 'Kış karı yumuşak ve beyazdır.' },
+      'pink': { cat: 'colors_shapes', emoji: '🩷', type: 'sıfat', tr: 'pembe', exEn: 'She has a pretty pink bag.', exTr: 'Onun güzel pembe bir çantası var.' },
+      'purple': { cat: 'colors_shapes', emoji: '🟣', type: 'sıfat', tr: 'mor', exEn: 'Purple is a lovely color.', exTr: 'Mor çok hoş bir renktir.' },
+      'brown': { cat: 'colors_shapes', emoji: '🟤', type: 'sıfat', tr: 'kahverengi', exEn: 'The tree trunk is dark brown.', exTr: 'Ağacın gövdesi koyu kahverengidir.' },
+      'grey': { cat: 'colors_shapes', emoji: '🩶', type: 'sıfat', tr: 'gri', exEn: 'Rain clouds look grey.', exTr: 'Yağmur bulutları gri görünür.' },
+      'gray': { cat: 'colors_shapes', emoji: '🩶', type: 'sıfat', tr: 'gri', exEn: 'The little elephant is gray.', exTr: 'Küçük fil gridir.' },
+      'circle': { cat: 'colors_shapes', emoji: '⭕', type: 'isim', tr: 'daire / çember', exEn: 'Draw a big round circle.', exTr: 'Büyük yuvarlak bir daire çiz.' },
+      'square': { cat: 'colors_shapes', emoji: '🟦', type: 'isim', tr: 'kare', exEn: 'A square has four equal sides.', exTr: 'Bir karenin dört eşit kenarı vardır.' },
+      'star': { cat: 'colors_shapes', emoji: '⭐', type: 'isim', tr: 'yıldız', exEn: 'Bright stars shine at night.', exTr: 'Parlak yıldızlar gece parlar.' },
+      'heart': { cat: 'colors_shapes', emoji: '❤️', type: 'isim', tr: 'kalp', exEn: 'I drew a red heart on the card.', exTr: 'Kartın üzerine kırmızı bir kalp çizdim.' },
+      'triangle': { cat: 'colors_shapes', emoji: '🔺', type: 'isim', tr: 'üçgen', exEn: 'A triangle has three corners.', exTr: 'Bir üçgenin üç köşesi vardır.' },
+
+      // Okul & Eşyalar
+      'school': { cat: 'school', emoji: '🏫', type: 'isim', tr: 'okul', exEn: 'I walk to school every morning.', exTr: 'Her sabah okula yürürüm.' },
+      'book': { cat: 'school', emoji: '📘', type: 'isim', tr: 'kitap', exEn: 'Open your English book to page ten.', exTr: 'İngilizce kitabınızın onuncu sayfasını açın.' },
+      'pencil': { cat: 'school', emoji: '✏️', type: 'isim', tr: 'kurşun kalem', exEn: 'I write with a sharp pencil.', exTr: 'Sivri bir kurşun kalemle yazarım.' },
+      'pen': { cat: 'school', emoji: '🖊️', type: 'isim', tr: 'tükenmez kalem', exEn: 'The teacher writes with a blue pen.', exTr: 'Öğretmen mavi kalemle yazar.' },
+      'bag': { cat: 'school', emoji: '🎒', type: 'isim', tr: 'çanta', exEn: 'My school bag is full of books.', exTr: 'Okul çantam kitaplarla dolu.' },
+      'desk': { cat: 'school', emoji: '🪑', type: 'isim', tr: 'sıra / çalışma masası', exEn: 'Keep your desk neat and clean.', exTr: 'Sıranı düzenli ve temiz tut.' },
+      'paper': { cat: 'school', emoji: '📄', type: 'isim', tr: 'kağıt', exEn: 'Draw a picture on this white paper.', exTr: 'Bu beyaz kağıdın üzerine bir resim çiz.' },
+      'notebook': { cat: 'school', emoji: '📓', type: 'isim', tr: 'defter', exEn: 'Write the new words in your notebook.', exTr: 'Yeni kelimeleri defterine yaz.' },
+      'ruler': { cat: 'school', emoji: '📏', type: 'isim', tr: 'cetvel', exEn: 'Use a ruler to draw a straight line.', exTr: 'Düz bir çizgi çizmek için cetvel kullan.' },
+      'scissors': { cat: 'school', emoji: '✂️', type: 'isim', tr: 'makas', exEn: 'Be careful when using scissors.', exTr: 'Makas kullanırken dikkatli ol.' },
+      'computer': { cat: 'school', emoji: '💻', type: 'isim', tr: 'bilgisayar', exEn: 'We learn English on the computer.', exTr: 'Bilgisayarda İngilizce öğreniyoruz.' },
+      'teacher': { cat: 'school', emoji: '👩‍🏫', type: 'isim', tr: 'öğretmen', exEn: 'Our teacher helps us every day.', exTr: 'Öğretmenimiz bize her gün yardım eder.' },
+      'student': { cat: 'school', emoji: '🧑‍🎓', type: 'isim', tr: 'öğrenci', exEn: 'Every student in class is reading.', exTr: 'Sınıftaki her öğrenci okuyor.' },
+      'lesson': { cat: 'school', emoji: '📖', type: 'isim', tr: 'ders', exEn: 'English is my favorite lesson.', exTr: 'İngilizce en sevdiğim derstir.' },
+      'library': { cat: 'school', emoji: '📚', type: 'isim', tr: 'kütüphane', exEn: 'We read quietly in the library.', exTr: 'Kütüphanede sessizce kitap okuruz.' },
+      'bell': { cat: 'school', emoji: '🔔', type: 'isim', tr: 'zil', exEn: 'The school bell rings at nine.', exTr: 'Okul zili saat dokuzda çalar.' },
+      'clock': { cat: 'school', emoji: '🕰️', type: 'isim', tr: 'saat', exEn: 'Look at the clock on the wall.', exTr: 'Duvardaki saate bak.' },
+      'map': { cat: 'school', emoji: '🗺️', type: 'isim', tr: 'harita', exEn: 'We found our country on the map.', exTr: 'Haritada ülkemizi bulduk.' },
+
+      // Aile & İnsanlar
+      'family': { cat: 'family_people', emoji: '👨‍👩‍👧‍👦', type: 'isim', tr: 'aile', exEn: 'I love spending time with my family.', exTr: 'Ailemle vakit geçirmeyi çok severim.' },
+      'mother': { cat: 'family_people', emoji: '👩', type: 'isim', tr: 'anne', exEn: 'My mother reads me a story at night.', exTr: 'Annem gece bana hikaye okur.' },
+      'father': { cat: 'family_people', emoji: '👨', type: 'isim', tr: 'baba', exEn: 'My father plays football with me.', exTr: 'Babam benimle futbol oynar.' },
+      'sister': { cat: 'family_people', emoji: '👧', type: 'isim', tr: 'kız kardeş', exEn: 'My little sister loves drawing.', exTr: 'Küçük kız kardeşim resim çizmeyi sever.' },
+      'brother': { cat: 'family_people', emoji: '👦', type: 'isim', tr: 'erkek kardeş', exEn: 'My brother helps me with homework.', exTr: 'Erkek kardeşim ödevlerime yardım eder.' },
+      'baby': { cat: 'family_people', emoji: '👶', type: 'isim', tr: 'bebek', exEn: 'The cute baby is smiling.', exTr: 'Sevimli bebek gülümsüyor.' },
+      'friend': { cat: 'family_people', emoji: '🤝', type: 'isim', tr: 'arkadaş', exEn: 'Good friends always help each other.', exTr: 'İyi arkadaşlar her zaman birbirine yardım eder.' },
+      'boy': { cat: 'family_people', emoji: '👦', type: 'isim', tr: 'erkek çocuk', exEn: 'The boy is riding his bicycle.', exTr: 'Erkek çocuk bisikletini sürüyor.' },
+      'girl': { cat: 'family_people', emoji: '👧', type: 'isim', tr: 'kız çocuk', exEn: 'The girl is reading a storybook.', exTr: 'Kız çocuk hikaye kitabı okuyor.' },
+      'child': { cat: 'family_people', emoji: '🧒', type: 'isim', tr: 'çocuk', exEn: 'Every child likes playing games.', exTr: 'Her çocuk oyun oynamayı sever.' },
+      'children': { cat: 'family_people', emoji: '🧒', type: 'isim', tr: 'çocuklar', exEn: 'The children are playing in the yard.', exTr: 'Çocuklar bahçede oynuyor.' },
+      'man': { cat: 'family_people', emoji: '👨', type: 'isim', tr: 'adam', exEn: 'The kind man helped the puppy.', exTr: 'İyi kalpli adam yavru köpeğe yardım etti.' },
+      'woman': { cat: 'family_people', emoji: '👩', type: 'isim', tr: 'kadın', exEn: 'The woman is watering the flowers.', exTr: 'Kadın çiçekleri suluyor.' },
+      'doctor': { cat: 'family_people', emoji: '🩺', type: 'isim', tr: 'doktor', exEn: 'The doctor helps sick people feel better.', exTr: 'Doktor hasta insanların iyileşmesine yardım eder.' },
+      'grandmother': { cat: 'family_people', emoji: '👵', type: 'isim', tr: 'büyükanne', exEn: 'My grandmother bakes delicious cookies.', exTr: 'Büyükannem lezzetli kurabiyeler pişirir.' },
+      'grandfather': { cat: 'family_people', emoji: '👴', type: 'isim', tr: 'büyükbaba', exEn: 'My grandfather tells great stories.', exTr: 'Büyükbabam harika hikayeler anlatır.' },
+      'uncle': { cat: 'family_people', emoji: '👨', type: 'isim', tr: 'amca / dayı', exEn: 'My uncle lives near the sea.', exTr: 'Amcam denize yakın yaşıyor.' },
+      'aunt': { cat: 'family_people', emoji: '👩', type: 'isim', tr: 'teyze / hala', exEn: 'My aunt bought me a new book.', exTr: 'Teyzem bana yeni bir kitap aldı.' },
+      'cousin': { cat: 'family_people', emoji: '🧑', type: 'isim', tr: 'kuzen', exEn: 'My cousin and I are best friends.', exTr: 'Kuzenim ve ben en iyi arkadaşız.' },
+
+      // Vücudumuz
+      'head': { cat: 'body', emoji: '🗣️', type: 'isim', tr: 'baş / kafa', exEn: 'Wear a warm hat on your head.', exTr: 'Başına sıcak bir şapka tak.' },
+      'eye': { cat: 'body', emoji: '👁️', type: 'isim', tr: 'göz', exEn: 'She has bright brown eyes.', exTr: 'Onun parlak kahverengi gözleri var.' },
+      'ear': { cat: 'body', emoji: '👂', type: 'isim', tr: 'kulak', exEn: 'We listen to music with our ears.', exTr: 'Kulaklarımızla müzik dinleriz.' },
+      'nose': { cat: 'body', emoji: '👃', type: 'isim', tr: 'burun', exEn: 'We smell sweet flowers with our nose.', exTr: 'Burnumuzla güzel çiçekleri koklarız.' },
+      'mouth': { cat: 'body', emoji: '👄', type: 'isim', tr: 'ağız', exEn: 'Cover your mouth when you cough.', exTr: 'Öksürürken ağzını kapat.' },
+      'hand': { cat: 'body', emoji: '✋', type: 'isim', tr: 'el', exEn: 'Wash your hands before eating.', exTr: 'Yemek yemeden önce ellerini yıka.' },
+      'foot': { cat: 'body', emoji: '🦶', type: 'isim', tr: 'ayak', exEn: 'Put your socks on your feet.', exTr: 'Çoraplarını ayaklarına giy.' },
+      'arm': { cat: 'body', emoji: '💪', type: 'isim', tr: 'kol', exEn: 'Raise your arm if you know the answer.', exTr: 'Cevabı biliyorsan kolunu kaldır.' },
+      'leg': { cat: 'body', emoji: '🦵', type: 'isim', tr: 'bacak', exEn: 'We run and jump with our legs.', exTr: 'Bacaklarımızla koşar ve zıplarız.' },
+      'tooth': { cat: 'body', emoji: '🦷', type: 'isim', tr: 'diş', exEn: 'Brush every tooth twice a day.', exTr: 'Her dişini günde iki kez fırçala.' },
+      'finger': { cat: 'body', emoji: '☝️', type: 'isim', tr: 'parmak', exEn: 'We have five fingers on each hand.', exTr: 'Her elimizde beş parmak vardır.' },
+      'hair': { cat: 'body', emoji: '💇', type: 'isim', tr: 'saç', exEn: 'Brush your hair every morning.', exTr: 'Her sabah saçını tara.' },
+      'face': { cat: 'body', emoji: '😊', type: 'isim', tr: 'yüz', exEn: 'Wash your face with cool water.', exTr: 'Yüzünü serin suyla yıka.' },
+      'neck': { cat: 'body', emoji: '🦒', type: 'isim', tr: 'boyun', exEn: 'A giraffe has a very long neck.', exTr: 'Zürafanın çok uzun bir boynu vardır.' },
+      'shoulder': { cat: 'body', emoji: '🤷', type: 'isim', tr: 'omuz', exEn: 'I carry my bag on my shoulder.', exTr: 'Çantamı omzumda taşırım.' },
+      'knee': { cat: 'body', emoji: '🦵', type: 'isim', tr: 'diz', exEn: 'Bend your knees when you jump.', exTr: 'Zıplarken dizlerini bük.' },
+
+      // Ev & Odalar
+      'house': { cat: 'home', emoji: '🏠', type: 'isim', tr: 'ev', exEn: 'Our house has a small garden.', exTr: 'Evimizin küçük bir bahçesi var.' },
+      'home': { cat: 'home', emoji: '🏡', type: 'isim', tr: 'yuva / ev', exEn: 'I go home right after school.', exTr: 'Okuldan hemen sonra eve giderim.' },
+      'door': { cat: 'home', emoji: '🚪', type: 'isim', tr: 'kapı', exEn: 'Please close the door gently.', exTr: 'Lütfen kapıyı yavaşça kapat.' },
+      'window': { cat: 'home', emoji: '🪟', type: 'isim', tr: 'pencere', exEn: 'Open the window for fresh air.', exTr: 'Taze hava için pencereyi aç.' },
+      'bed': { cat: 'home', emoji: '🛏️', type: 'isim', tr: 'yatak', exEn: 'I make my bed every morning.', exTr: 'Her sabah yatağımı toplarım.' },
+      'chair': { cat: 'home', emoji: '🪑', type: 'isim', tr: 'sandalye', exEn: 'Sit on your chair quietly.', exTr: 'Sandalyene sessizce otur.' },
+      'table': { cat: 'home', emoji: '🍽️', type: 'isim', tr: 'masa', exEn: 'Put the plates on the table.', exTr: 'Tabakları masanın üzerine koy.' },
+      'room': { cat: 'home', emoji: '🛋️', type: 'isim', tr: 'oda', exEn: 'Keep your room clean and tidy.', exTr: 'Odanı temiz ve düzenli tut.' },
+      'kitchen': { cat: 'home', emoji: '🍳', type: 'isim', tr: 'mutfak', exEn: 'Mom is cooking in the kitchen.', exTr: 'Annem mutfakta yemek pişiriyor.' },
+      'garden': { cat: 'home', emoji: '🌻', type: 'isim', tr: 'bahçe', exEn: 'We play games in the garden.', exTr: 'Bahçede oyunlar oynarız.' },
+      'key': { cat: 'home', emoji: '🔑', type: 'isim', tr: 'anahtar', exEn: 'Dad opens the door with a key.', exTr: 'Babam kapıyı anahtarla açar.' },
+      'lamp': { cat: 'home', emoji: '💡', type: 'isim', tr: 'lamba', exEn: 'Turn on the lamp when reading.', exTr: 'Kitap okurken lambayı aç.' },
+      'mirror': { cat: 'home', emoji: '🪞', type: 'isim', tr: 'ayna', exEn: 'Look in the mirror when brushing.', exTr: 'Diş fırçalarken aynaya bak.' },
+      'cup': { cat: 'home', emoji: '🥤', type: 'isim', tr: 'bardak / fincan', exEn: 'Drink a cup of warm milk.', exTr: 'Bir bardak ılık süt iç.' },
+      'spoon': { cat: 'home', emoji: '🥄', type: 'isim', tr: 'kaşık', exEn: 'We eat soup with a spoon.', exTr: 'Çorbayı kaşıkla içeriz.' },
+      'plate': { cat: 'home', emoji: '🍽️', type: 'isim', tr: 'tabak', exEn: 'There is an apple on the plate.', exTr: 'Tabağın üzerinde bir elma var.' },
+      'soap': { cat: 'home', emoji: '🧼', type: 'isim', tr: 'sabun', exEn: 'Wash your hands with soap.', exTr: 'Ellerini sabunla yıka.' },
+      'toy': { cat: 'home', emoji: '🧸', type: 'isim', tr: 'oyuncak', exEn: 'Put your toys in the box.', exTr: 'Oyuncaklarını kutuya koy.' },
+
+      // Doğa & Hava
+      'sun': { cat: 'nature_weather', emoji: '☀️', type: 'isim', tr: 'güneş', exEn: 'The bright sun shines in the sky.', exTr: 'Parlak güneş gökyüzünde parlıyor.' },
+      'moon': { cat: 'nature_weather', emoji: '🌙', type: 'isim', tr: 'ay', exEn: 'We see the round moon at night.', exTr: 'Geceleyin yuvarlak Ay’ı görürüz.' },
+      'tree': { cat: 'nature_weather', emoji: '🌳', type: 'isim', tr: 'ağaç', exEn: 'A tall green tree is in our yard.', exTr: 'Bahçemizde uzun yeşil bir ağaç var.' },
+      'flower': { cat: 'nature_weather', emoji: '🌸', type: 'isim', tr: 'çiçek', exEn: 'This spring flower smells sweet.', exTr: 'Bu bahar çiçeği güzel kokuyor.' },
+      'rain': { cat: 'nature_weather', emoji: '🌧️', type: 'isim', tr: 'yağmur', exEn: 'Take an umbrella in the rain.', exTr: 'Yağmurda yanına şemsiye al.' },
+      'snow': { cat: 'nature_weather', emoji: '❄️', type: 'isim', tr: 'kar', exEn: 'Children love playing in the snow.', exTr: 'Çocuklar karda oynamayı çok sever.' },
+      'cloud': { cat: 'nature_weather', emoji: '☁️', type: 'isim', tr: 'bulut', exEn: 'White clouds float in the sky.', exTr: 'Beyaz bulutlar gökyüzünde süzülür.' },
+      'sea': { cat: 'nature_weather', emoji: '🌊', type: 'isim', tr: 'deniz', exEn: 'The sea water is deep blue.', exTr: 'Deniz suyu derin mavidir.' },
+      'river': { cat: 'nature_weather', emoji: '🏞️', type: 'isim', tr: 'nehir', exEn: 'The clean river flows to the sea.', exTr: 'Temiz nehir denize akar.' },
+      'mountain': { cat: 'nature_weather', emoji: '🏔️', type: 'isim', tr: 'dağ', exEn: 'There is snow on top of the mountain.', exTr: 'Dağın zirvesinde kar var.' },
+      'forest': { cat: 'nature_weather', emoji: '🌲', type: 'isim', tr: 'orman', exEn: 'Many animals live in the forest.', exTr: 'Birçok hayvan ormanda yaşar.' },
+      'wind': { cat: 'nature_weather', emoji: '💨', type: 'isim', tr: 'rüzgar', exEn: 'The cool wind blows the leaves.', exTr: 'Serin rüzgar yaprakları savuruyor.' },
+      'sky': { cat: 'nature_weather', emoji: '🌤️', type: 'isim', tr: 'gökyüzü', exEn: 'Birds fly high in the blue sky.', exTr: 'Kuşlar mavi gökyüzünde yükseklerde uçar.' },
+      'earth': { cat: 'nature_weather', emoji: '🌎', type: 'isim', tr: 'dünya / yeryüzü', exEn: 'We must keep our Earth clean.', exTr: 'Dünyamızı temiz tutmalıyız.' },
+      'island': { cat: 'nature_weather', emoji: '🏝️', type: 'isim', tr: 'ada', exEn: 'An island has water all around it.', exTr: 'Bir adanın etrafı suyla çevrilidir.' },
+      'stone': { cat: 'nature_weather', emoji: '🪨', type: 'isim', tr: 'taş', exEn: 'I found a smooth stone by the river.', exTr: 'Nehir kenarında pürüzsüz bir taş buldum.' },
+      'leaf': { cat: 'nature_weather', emoji: '🍃', type: 'isim', tr: 'yaprak', exEn: 'A green leaf fell from the tree.', exTr: 'Ağaçtan yeşil bir yaprak düştü.' },
+      'fire': { cat: 'nature_weather', emoji: '🔥', type: 'isim', tr: 'ateş', exEn: 'Never play with fire.', exTr: 'Asla ateşle oynama.' },
+
+      // Taşıtlar
+      'car': { cat: 'vehicles', emoji: '🚗', type: 'isim', tr: 'araba', exEn: 'Wear your seat belt in the car.', exTr: 'Arabada emniyet kemerini tak.' },
+      'bus': { cat: 'vehicles', emoji: '🚌', type: 'isim', tr: 'otobüs', exEn: 'The yellow school bus stops here.', exTr: 'Sarı okul otobüsü burada durur.' },
+      'train': { cat: 'vehicles', emoji: '🚆', type: 'isim', tr: 'tren', exEn: 'The fast train travels across cities.', exTr: 'Hızlı tren şehirler arasında gider.' },
+      'bicycle': { cat: 'vehicles', emoji: '🚲', type: 'isim', tr: 'bisiklet', exEn: 'Wear a helmet when riding a bicycle.', exTr: 'Bisiklet sürerken kask tak.' },
+      'bike': { cat: 'vehicles', emoji: '🚲', type: 'isim', tr: 'bisiklet', exEn: 'I ride my bike in the park.', exTr: 'Parkta bisikletime binerim.' },
+      'plane': { cat: 'vehicles', emoji: '✈️', type: 'isim', tr: 'uçak', exEn: 'The airplane flies above the clouds.', exTr: 'Uçak bulutların üzerinde uçar.' },
+      'airplane': { cat: 'vehicles', emoji: '✈️', type: 'isim', tr: 'uçak', exEn: 'We saw a big white airplane.', exTr: 'Büyük beyaz bir uçak gördük.' },
+      'boat': { cat: 'vehicles', emoji: '⛵', type: 'isim', tr: 'tekne / kayık', exEn: 'We sailed on a small boat.', exTr: 'Küçük bir tekneyle yol aldık.' },
+      'ship': { cat: 'vehicles', emoji: '🚢', type: 'isim', tr: 'gemi', exEn: 'A huge ship crosses the ocean.', exTr: 'Devasa bir gemi okyanusu geçer.' },
+      'truck': { cat: 'vehicles', emoji: '🚚', type: 'isim', tr: 'kamyon', exEn: 'The big truck carries fresh fruit.', exTr: 'Büyük kamyon taze meyve taşır.' },
+      'taxi': { cat: 'vehicles', emoji: '🚕', type: 'isim', tr: 'taksi', exEn: 'We took a yellow taxi home.', exTr: 'Eve gitmek için sarı bir taksiye bindik.' },
+      'wheel': { cat: 'vehicles', emoji: '🛞', type: 'isim', tr: 'tekerlek', exEn: 'A car has four round wheels.', exTr: 'Bir arabanın dört yuvarlak tekerleği vardır.' },
+      'road': { cat: 'vehicles', emoji: '🛣️', type: 'isim', tr: 'yol', exEn: 'Look both ways before crossing the road.', exTr: 'Yoldan karşıya geçmeden önce iki yöne bak.' },
+      'bridge': { cat: 'vehicles', emoji: '🌉', type: 'isim', tr: 'köprü', exEn: 'Cars cross the river over the bridge.', exTr: 'Arabalar köprünün üzerinden nehri geçer.' },
+
+      // Giysiler
+      'shirt': { cat: 'clothes', emoji: '👕', type: 'isim', tr: 'gömlek / tişört', exEn: 'He is wearing a clean blue shirt.', exTr: 'Temiz mavi bir tişört giyiyor.' },
+      'shoe': { cat: 'clothes', emoji: '👟', type: 'isim', tr: 'ayakkabı', exEn: 'Tie your shoes before running.', exTr: 'Koşmadan önce ayakkabılarını bağla.' },
+      'hat': { cat: 'clothes', emoji: '🧢', type: 'isim', tr: 'şapka', exEn: 'Wear a hat in the sunny weather.', exTr: 'Güneşli havada şapka tak.' },
+      'coat': { cat: 'clothes', emoji: '🧥', type: 'isim', tr: 'kaban / mont', exEn: 'Put on your warm coat in winter.', exTr: 'Kışın sıcak tutan montunu giy.' },
+      'dress': { cat: 'clothes', emoji: '👗', type: 'isim', tr: 'elbise', exEn: 'She wears a pretty yellow dress.', exTr: 'Güzel sarı bir elbise giyiyor.' },
+      'sock': { cat: 'clothes', emoji: '🧦', type: 'isim', tr: 'çorap', exEn: 'Wear warm socks on cold days.', exTr: 'Soğuk günlerde sıcak çoraplar giy.' },
+      'skirt': { cat: 'clothes', emoji: '👗', type: 'isim', tr: 'etek', exEn: 'She wore a blue skirt to school.', exTr: 'Okula mavi bir etek giydi.' },
+      'trousers': { cat: 'clothes', emoji: '👖', type: 'isim', tr: 'pantolon', exEn: 'My dark blue trousers are clean.', exTr: 'Koyu mavi pantolonum temiz.' },
+      'pants': { cat: 'clothes', emoji: '👖', type: 'isim', tr: 'pantolon', exEn: 'These pants have two pockets.', exTr: 'Bu pantolonun iki cebi var.' },
+      'glasses': { cat: 'clothes', emoji: '👓', type: 'isim', tr: 'gözlük', exEn: 'Grandpa wears glasses when reading.', exTr: 'Büyükbabam okurken gözlük takar.' },
+      'watch': { cat: 'clothes', emoji: '⌚', type: 'isim', tr: 'kol saati', exEn: 'I check the time on my watch.', exTr: 'Kol saatimden saate bakarım.' },
+      'ring': { cat: 'clothes', emoji: '💍', type: 'isim', tr: 'yüzük', exEn: 'Mom wears a silver ring.', exTr: 'Annem gümüş bir yüzük takar.' },
+      'pocket': { cat: 'clothes', emoji: '🧥', type: 'isim', tr: 'cep', exEn: 'I keep a tissue in my pocket.', exTr: 'Cebimde mendil taşırım.' },
+      'button': { cat: 'clothes', emoji: '🔘', type: 'isim', tr: 'düğme', exEn: 'My coat has four round buttons.', exTr: 'Kabanımın dört yuvarlak düğmesi var.' },
+
+      // Günlük Fiiller & Sıfatlar
+      'run': { cat: 'verbs_adjectives', emoji: '🏃', type: 'fiil', tr: 'koşmak', exEn: 'Children love to run in the park.', exTr: 'Çocuklar parkta koşmayı sever.' },
+      'jump': { cat: 'verbs_adjectives', emoji: '🦘', type: 'fiil', tr: 'zıplamak', exEn: 'Frogs can jump very high.', exTr: 'Kurbağalar çok yükseğe zıplayabilir.' },
+      'read': { cat: 'verbs_adjectives', emoji: '📖', type: 'fiil', tr: 'okumak', exEn: 'I read a storybook every night.', exTr: 'Her gece hikaye kitabı okurum.' },
+      'write': { cat: 'verbs_adjectives', emoji: '✍️', type: 'fiil', tr: 'yazmak', exEn: 'Please write your name here.', exTr: 'Lütfen buraya adını yaz.' },
+      'eat': { cat: 'verbs_adjectives', emoji: '🍽️', type: 'fiil', tr: 'yemek yemek', exEn: 'We eat fresh fruits every day.', exTr: 'Her gün taze meyveler yeriz.' },
+      'drink': { cat: 'verbs_adjectives', emoji: '🥛', type: 'fiil', tr: 'içmek', exEn: 'I drink water after playing.', exTr: 'Oyun oynadıktan sonra su içerim.' },
+      'sleep': { cat: 'verbs_adjectives', emoji: '😴', type: 'fiil', tr: 'uyumak', exEn: 'Go to sleep early on school nights.', exTr: 'Okul geceleri erken uyu.' },
+      'play': { cat: 'verbs_adjectives', emoji: '⚽', type: 'fiil', tr: 'oynamak', exEn: 'Let’s play games in the garden!', exTr: 'Hadi bahçede oyun oynayalım!' },
+      'walk': { cat: 'verbs_adjectives', emoji: '🚶', type: 'fiil', tr: 'yürümek', exEn: 'We walk safely on the sidewalk.', exTr: 'Kaldırımda güvenle yürürüz.' },
+      'swim': { cat: 'verbs_adjectives', emoji: '🏊', type: 'fiil', tr: 'yüzmek', exEn: 'I swim in the sea in summer.', exTr: 'Yazın denizde yüzerim.' },
+      'listen': { cat: 'verbs_adjectives', emoji: '🎧', type: 'fiil', tr: 'dinlemek', exEn: 'Listen carefully to the teacher.', exTr: 'Öğretmeni dikkatlice dinle.' },
+      'speak': { cat: 'verbs_adjectives', emoji: '🗣️', type: 'fiil', tr: 'konuşmak', exEn: 'We practice how to speak English.', exTr: 'İngilizce konuşma pratiği yapıyoruz.' },
+      'draw': { cat: 'verbs_adjectives', emoji: '🎨', type: 'fiil', tr: 'çizmek', exEn: 'I like to draw cute animals.', exTr: 'Sevimli hayvanlar çizmeyi severim.' },
+      'sing': { cat: 'verbs_adjectives', emoji: '🎤', type: 'fiil', tr: 'şarkı söylemek', exEn: 'We sing songs in music class.', exTr: 'Müzik dersinde şarkılar söyleriz.' },
+      'happy': { cat: 'verbs_adjectives', emoji: '😄', type: 'sıfat', tr: 'mutlu', exEn: 'I feel happy when I learn new words!', exTr: 'Yeni kelimeler öğrendiğimde mutlu hissediyorum!' },
+      'sad': { cat: 'verbs_adjectives', emoji: '😢', type: 'sıfat', tr: 'üzgün', exEn: 'Don’t be sad, smile today!', exTr: 'Üzülme, bugün gülümse!' },
+      'big': { cat: 'verbs_adjectives', emoji: '🐘', type: 'sıfat', tr: 'büyük', exEn: 'An elephant is a very big animal.', exTr: 'Fil çok büyük bir hayvandır.' },
+      'small': { cat: 'verbs_adjectives', emoji: '🐜', type: 'sıfat', tr: 'küçük', exEn: 'An ant is a very small insect.', exTr: 'Karınca çok küçük bir böcektir.' },
+      'good': { cat: 'verbs_adjectives', emoji: '👍', type: 'sıfat', tr: 'iyi', exEn: 'You did a very good job!', exTr: 'Çok iyi bir iş çıkardın!' },
+      'fast': { cat: 'verbs_adjectives', emoji: '⚡', type: 'sıfat', tr: 'hızlı', exEn: 'A train is faster than a bicycle.', exTr: 'Tren bisikletten daha hızlıdır.' },
+      'slow': { cat: 'verbs_adjectives', emoji: '🐌', type: 'sıfat', tr: 'yavaş', exEn: 'A snail is a very slow animal.', exTr: 'Salyangoz çok yavaş bir hayvandır.' },
+      'hot': { cat: 'verbs_adjectives', emoji: '🔥', type: 'sıfat', tr: 'sıcak', exEn: 'Be careful, the soup is hot.', exTr: 'Dikkatli ol, çorba sıcak.' },
+      'cold': { cat: 'verbs_adjectives', emoji: '🧊', type: 'sıfat', tr: 'soğuk', exEn: 'Winter mornings are cold.', exTr: 'Kış sabahları soğuktur.' },
+      'clean': { cat: 'verbs_adjectives', emoji: '🧼', type: 'sıfat', tr: 'temiz', exEn: 'Keep your hands clean.', exTr: 'Ellerini temiz tut.' },
+      'strong': { cat: 'verbs_adjectives', emoji: '💪', type: 'sıfat', tr: 'güçlü', exEn: 'Healthy food makes you strong.', exTr: 'Sağlıklı yiyecekler seni güçlü yapar.' }
+    };
+
+    const POS_TR_MAP = {
+      'n.': 'isim',
+      'noun': 'isim',
+      'v.': 'fiil',
+      'verb': 'fiil',
+      'adj.': 'sıfat',
+      'adjective': 'sıfat',
+      'adv.': 'zarf',
+      'adverb': 'zarf',
+      'prep.': 'edat',
+      'pron.': 'zamir',
+      'conj.': 'bağlaç'
+    };
+
+    /**
+     * İlk açılışta ağ beklenirken veya çevrimdışı durumlarda bile
+     * uygulamanın anında hatasız çalışmasını sağlayan çekirdek ilkokul havuzu.
+     */
+    function buildStarterWordsFromMap() {
+      const list = [];
+      let idx = 1;
+      for (const [enKey, meta] of Object.entries(WORD_ENRICHMENT_MAP)) {
+        const titleEn = enKey.charAt(0).toUpperCase() + enKey.slice(1);
+        const titleTr = meta.tr.charAt(0).toUpperCase() + meta.tr.slice(1);
+        list.push({
+          id: `starter_${idx++}`,
+          rank: idx,
+          en: titleEn,
+          tr: titleTr,
+          type: meta.type || 'isim',
+          category: meta.cat || 'oxford_general',
+          emoji: meta.emoji || '📘',
+          exEn: meta.exEn || `I know the word "${titleEn}".`,
+          exTr: meta.exTr || `"${titleEn}" kelimesini biliyorum.`
+        });
+      }
+      return list;
+    }
+
+    /**
+     * ============================================================================
+     * 3. VERİ KORUMA VE FIREBASE UYUMLU DEPOLAMA KATMANI (StorageService)
+     * ============================================================================
+     */
+    // Firebase web yapılandırması. Bu bilgiler web uygulamalarında istemci tarafında kullanılır.
+    const firebaseConfig = {
+      apiKey: "AIzaSyDQyWTtg2Ofy39lNo2R8O5UJmHcdiyh2jg",
+      authDomain: "englishahmert.firebaseapp.com",
+      projectId: "englishahmert",
+      storageBucket: "englishahmert.firebasestorage.app",
+      messagingSenderId: "409038116235",
+      appId: "1:409038116235:web:b42803113ea188bd540b8e"
+    };
+
+    const StorageService = {
+      USER_KEY: 'kids_en_app_progress_v1',
+      CACHE_KEY: 'gh_vocab_cache_v1',
+      SCHEMA_VERSION: 1,
+
+      getDefaultUserState() {
+        return {
+          schemaVersion: this.SCHEMA_VERSION,
+          userId: 'local_student',
+          updatedAt: new Date().toISOString(),
+          learnedIds: [],
+          correctAnswerCounts: {},
+          quizHistory: [],
+          settings: {
+            selectedStage: 'all',
+            quizDirection: 'en-to-tr',
+            quizCount: 10,
+            soundEffects: true
+          }
+        };
+      },
+
+      loadUser() {
+        try {
+          const raw = localStorage.getItem(this.USER_KEY);
+          if (!raw) return this.getDefaultUserState();
+          const parsed = JSON.parse(raw);
+          const defaults = this.getDefaultUserState();
+          return {
+            ...defaults,
+            ...parsed,
+            learnedIds: Array.isArray(parsed.learnedIds) ? [...new Set(parsed.learnedIds)] : [],
+            correctAnswerCounts: parsed.correctAnswerCounts && typeof parsed.correctAnswerCounts === 'object' ? parsed.correctAnswerCounts : {},
+            quizHistory: Array.isArray(parsed.quizHistory) ? parsed.quizHistory : [],
+            settings: { ...defaults.settings, ...(parsed.settings || {}) }
+          };
+        } catch (err) {
+          console.error('İlerleme verisi okunamadı:', err);
+          return this.getDefaultUserState();
+        }
+      },
+
+      saveUser(data) {
+        try {
+          data.updatedAt = new Date().toISOString();
+          localStorage.setItem(this.USER_KEY, JSON.stringify(data));
+          if (window.firebaseSync) window.firebaseSync.queueSave(data);
+        } catch (err) {
+          console.error('İlerleme verisi kaydedilemedi:', err);
+        }
+      },
+
+      toggleLearned(wordId) {
+        const user = this.loadUser();
+        const idx = user.learnedIds.indexOf(wordId);
+        let isNowLearned = false;
+        if (idx === -1) {
+          user.learnedIds.push(wordId);
+          isNowLearned = true;
+        } else {
+          user.learnedIds.splice(idx, 1);
+          isNowLearned = false;
+        }
+        this.saveUser(user);
+        return isNowLearned;
+      },
+
+      isLearned(wordId) {
+        const user = this.loadUser();
+        return Number(user.correctAnswerCounts?.[wordId] || 0) >= 3;
+      },
+
+      getCorrectAnswerCount(wordId) {
+        const user = this.loadUser();
+        return Number(user.correctAnswerCounts?.[wordId] || 0);
+      },
+
+      recordCorrectAnswer(wordId) {
+        const user = this.loadUser();
+        user.correctAnswerCounts = user.correctAnswerCounts || {};
+        user.correctAnswerCounts[wordId] = Number(user.correctAnswerCounts[wordId] || 0) + 1;
+        if (user.correctAnswerCounts[wordId] >= 3 && !user.learnedIds.includes(wordId)) {
+          // Üç doğru cevapla öğrenildi durumuna geçer; ayrı manuel işaretler de korunur.
+        }
+        this.saveUser(user);
+        return user.correctAnswerCounts[wordId];
+      },
+
+      recordQuiz(result) {
+        const user = this.loadUser();
+        user.quizHistory.unshift({
+          id: `quiz_${Date.now()}`,
+          date: new Date().toISOString(),
+          ...result
+        });
+        if (user.quizHistory.length > 100) {
+          user.quizHistory = user.quizHistory.slice(0, 100);
+        }
+        this.saveUser(user);
+      },
+
+      updateSettings(partial) {
+        const user = this.loadUser();
+        user.settings = { ...user.settings, ...partial };
+        this.saveUser(user);
+      },
+
+      loadCachedCatalog() {
+        try {
+          const raw = localStorage.getItem(this.CACHE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.words) && parsed.words.length >= 200) {
+            return parsed.words;
+          }
+          return null;
+        } catch (e) {
+          return null;
+        }
+      },
+
+      saveCachedCatalog(words) {
+        try {
+          localStorage.setItem(this.CACHE_KEY, JSON.stringify({
+            cachedAt: new Date().toISOString(),
+            count: words.length,
+            words
+          }));
+        } catch (e) {
+          console.warn('Katalog önbelleğe yazılamadı:', e);
+        }
+      }
+    };
+
+    /**
+     * Firebase ortak ilerleme senkronizasyonu.
+     * Bilgisayar ve iPad aynı shared/progress belgesini kullanır.
+     */
+    const FirebaseSync = {
+      db: null,
+      ready: false,
+      started: false,
+      applyingRemote: false,
+      pendingTimer: null,
+      unsubscribe: null,
+
+      async start() {
+        if (this.started) return;
+        this.started = true;
+        try {
+          if (!window.firebase || !firebase.initializeApp || !firebase.firestore) {
+            throw new Error('Firebase SDK yüklenemedi. İnternet bağlantısını kontrol edin.');
+          }
+          if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+          this.db = firebase.firestore();
+
+          const progressRef = this.db.collection('shared').doc('progress');
+          const firstSnapshot = await progressRef.get();
+
+          // İlk açılışta boş ortak kayıt oluşturulur; kullanılmamış yerel ilerleme temizlenir.
+          if (firstSnapshot.exists && firstSnapshot.data().state) {
+            localStorage.setItem(StorageService.USER_KEY, JSON.stringify(firstSnapshot.data().state));
+          } else {
+            const cleanState = StorageService.getDefaultUserState();
+            localStorage.setItem(StorageService.USER_KEY, JSON.stringify(cleanState));
+            await progressRef.set({ state: cleanState, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+          }
+
+          this.ready = true;
+          this.unsubscribe = progressRef.onSnapshot(snapshot => {
+            if (!snapshot.exists || this.applyingRemote) return;
+            const remoteState = snapshot.data()?.state;
+            if (!remoteState || !remoteState.updatedAt) return;
+            const localState = StorageService.loadUser();
+            if (remoteState.updatedAt !== localState.updatedAt) {
+              this.applyingRemote = true;
+              localStorage.setItem(StorageService.USER_KEY, JSON.stringify(remoteState));
+              this.applyingRemote = false;
+              renderApp();
+            }
+          }, error => {
+            console.error('Firebase canlı dinleme hatası:', error);
+            showToast('Bulut bağlantısı kesildi; cihazdaki kayıt kullanılmaya devam ediyor.', '⚠️');
+          });
+
+          showToast('Ortak kayıt bağlantısı hazır.', '☁️');
+          console.info('Firebase ortak ilerleme senkronizasyonu hazır.');
+        } catch (error) {
+          this.ready = false;
+          console.error('Firebase bağlantı hatası:', error);
+          showToast('Bulut bağlantısı kurulamadı. Uygulama yerel çalışıyor.', '⚠️');
+        }
+      },
+
+      queueSave(data) {
+        if (!this.ready || !this.db || this.applyingRemote) return;
+        clearTimeout(this.pendingTimer);
+        this.pendingTimer = setTimeout(async () => {
+          try {
+            await this.db.collection('shared').doc('progress').set({
+              state: data,
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+          } catch (error) {
+            console.error('Firebase kayıt hatası:', error);
+            showToast('Buluta kaydedilemedi. İnternet bağlantısını kontrol et.', '⚠️');
+          }
+        }, 300);
+      }
+    };
+    window.firebaseSync = FirebaseSync;
+
+    /**
+     * ============================================================================
+     * 4. CANLI GITHUB VERİ ÇEKME VE İŞLEME MOTORU (GitHubDataService)
+     * ============================================================================
+     */
+    const GitHubDataService = {
+      catalog: [],
+      sourceStatus: 'starter', // 'starter' | 'cache' | 'github-live'
+
+      initImmediate() {
+        const cached = StorageService.loadCachedCatalog();
+        if (cached) {
+          this.catalog = cached;
+          this.sourceStatus = 'cache';
+        } else {
+          this.catalog = buildStarterWordsFromMap();
+          this.sourceStatus = 'starter';
+        }
+      },
+
+      /**
+       * GitHub Gist'ten gerçek Oxford 3000 İngilizce-Türkçe JSON verisini çeker,
+       * temizler, ilkokul kategorilerine yerleştirir ve 1000+ kelimelik havuzu oluşturur.
+       */
+      async syncFromGitHub() {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 9000);
+
+          const response = await fetch(GITHUB_SOURCES.OXFORD_3000_JSON, {
+            signal: controller.signal,
+            cache: 'no-cache'
+          });
+          clearTimeout(timeoutId);
+
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const rawData = await response.json();
+          const processed = this.normalizeGitHubDataset(rawData);
+
+          if (processed.length >= 300) {
+            this.catalog = processed;
+            this.sourceStatus = 'github-live';
+            StorageService.saveCachedCatalog(processed);
+            // Eğer kullanıcı kategori seçim ekranındaysa sayıları güncelle
+            if (AppState.currentView === 'categories' || AppState.currentView === 'mode-select') {
+              renderApp();
+            }
+          }
+        } catch (err) {
+          console.warn('GitHub canlı bağlantı çevrimdışı/engelli, önbellek/yerel havuz kullanılıyor:', err.message);
+        }
+      },
+
+      normalizeGitHubDataset(rawJson) {
+        const items = Array.isArray(rawJson)
+          ? rawJson
+          : (Array.isArray(rawJson?.words) ? rawJson.words : Object.values(rawJson || {}));
+
+        const seenWords = new Set();
+        const result = [];
+
+        // Önce küratörlü ilkokul kelimelerini en üst sıralara yerleştir
+        const starterList = buildStarterWordsFromMap();
+        starterList.forEach((sw, i) => {
+          const lower = sw.en.toLowerCase();
+          seenWords.add(lower);
+          result.push({ ...sw, rank: i + 1 });
+        });
+
+        let rankCounter = result.length + 1;
+
+        for (const row of items) {
+          if (!row || typeof row !== 'object') continue;
+
+          // Farklı JSON anahtar isimlerini esnek biçimde destekle
+          const rawEn = (row.word || row.en || row.english || row.term || '').toString().trim();
+          const rawTr = (row.tr || row.turkish || row.meaning || row.translation || row.mean || '').toString().trim();
+          const rawPos = (row.type || row.pos || row.partOfSpeech || '').toString().trim().toLowerCase();
+
+          if (!rawEn || !rawTr) continue;
+          // Yalnızca gerçek harflerden oluşan kelimeleri al
+          if (!/^[a-zA-Z\s'-]{2,28}$/.test(rawEn)) continue;
+
+          const cleanEn = rawEn.charAt(0).toUpperCase() + rawEn.slice(1).toLowerCase();
+          const lowerKey = cleanEn.toLowerCase();
+          if (seenWords.has(lowerKey)) continue;
+
+          // Türkçe anlamı sadeleştir (ilk 2 anlamı al)
+          const cleanTrParts = rawTr
+            .split(/[,;/]/)
+            .map(s => s.trim())
+            .filter(Boolean)
+            .slice(0, 2);
+          if (cleanTrParts.length === 0) continue;
+          const formattedTr = cleanTrParts.join(', ');
+          const finalTr = formattedTr.charAt(0).toUpperCase() + formattedTr.slice(1);
+
+          seenWords.add(lowerKey);
+
+          const enrichment = WORD_ENRICHMENT_MAP[lowerKey];
+          const mappedType = enrichment?.type || POS_TR_MAP[rawPos] || 'kelime';
+          const mappedCat = enrichment?.cat || 'oxford_general';
+          const mappedEmoji = enrichment?.emoji || this.getCategoryDefaultEmoji(mappedCat);
+
+          const exEn = enrichment?.exEn || row.example_en || row.example || `Let's learn the word "${cleanEn}" today.`;
+          const exTr = enrichment?.exTr || row.example_tr || `Bugün "${cleanEn}" (${finalTr}) kelimesini öğrenelim.`;
+
+          result.push({
+            id: `gh_${lowerKey.replace(/[^a-z0-9]/g, '_')}`,
+            rank: rankCounter++,
+            en: cleanEn,
+            tr: finalTr,
+            type: mappedType,
+            category: mappedCat,
+            emoji: mappedEmoji,
+            exEn,
+            exTr
+          });
+
+          // İlkokul uygulaması için en sık kullanılan 1200 gerçek kelime yeterli ve hızlıdır
+          if (result.length >= 1200) break;
+        }
+
+        return result;
+      },
+
+      getCategoryDefaultEmoji(catId) {
+        const found = CATEGORIES.find(c => c.id === catId);
+        return found ? found.emoji : '📘';
+      }
+    };
+
+    // Başlangıç verisini anında yükle
+    GitHubDataService.initImmediate();
+
+    /**
+     * ============================================================================
+     * 5. SES MOTORU (Web Speech API Telaffuz + Web Audio API Yumuşak Efektler)
+     * ============================================================================
+     */
+    const AudioManager = {
+      audioCtx: null,
+
+      speak(text, rate = 0.9, btnElement = null) {
+        if (!('speechSynthesis' in window)) {
+          showToast('Tarayıcınız sesli okuma özelliğini desteklemiyor.', '⚠️');
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.lang = 'en-US';
+          utterance.rate = rate;
+          utterance.pitch = 1.02;
+
+          const voices = window.speechSynthesis.getVoices();
+          const enVoice =
+            voices.find(v => v.lang === 'en-US' && (v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Natural'))) ||
+            voices.find(v => v.lang.startsWith('en-US')) ||
+            voices.find(v => v.lang.startsWith('en'));
+
+          if (enVoice) utterance.voice = enVoice;
+
+          if (btnElement) {
+            btnElement.classList.add('ring-4', 'ring-indigo-300');
+            utterance.onend = () => btnElement.classList.remove('ring-4', 'ring-indigo-300');
+            utterance.onerror = () => btnElement.classList.remove('ring-4', 'ring-indigo-300');
+          }
+
+          window.speechSynthesis.speak(utterance);
+        } catch (e) {
+          console.error('Sesli okuma hatası:', e);
+        }
+      },
+
+      playTone(isCorrect) {
+        const settings = StorageService.loadUser().settings;
+        if (!settings.soundEffects) return;
+
+        try {
+          if (!this.audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            this.audioCtx = new Ctx();
+          }
+          if (!this.audioCtx) return;
+          if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+
+          const now = this.audioCtx.currentTime;
+          const osc = this.audioCtx.createOscillator();
+          const gain = this.audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(this.audioCtx.destination);
+
+          if (isCorrect) {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523.25, now);
+            osc.frequency.setValueAtTime(659.25, now + 0.1);
+            gain.gain.setValueAtTime(0.13, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            osc.start(now);
+            osc.stop(now + 0.31);
+          } else {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(290, now);
+            osc.frequency.linearRampToValueAtTime(220, now + 0.22);
+            gain.gain.setValueAtTime(0.11, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          }
+        } catch (e) {
+          // Ses politikası engeli durumunda sessiz devam et
+        }
+      }
+    };
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
+
+    /**
+     * ============================================================================
+     * 6. UYGULAMA DURUMU (STATE) VE KADEMELİ GEZİNME
+     * ============================================================================
+     */
+    const savedPrefs = StorageService.loadUser().settings;
+
+    const AppState = {
+      currentView: 'home', // 'home' | 'categories' | 'mode-select' | 'learn' | 'quiz-setup' | 'quiz-active' | 'quiz-result'
+      sourceMode: 'all',   // 'category' | 'all'
+      selectedCategoryId: null,
+      selectedStage: savedPrefs.selectedStage || 'all', // 'all' | 100 | 200 | 300 | 500 | 1000
+
+      // Öğren ekranı
+      learnPool: [],
+      learnIndex: 0,
+      learnOnlyUnlearned: false,
+      quizOnlyUnlearned: false,
+      isFlipped: false,
+
+      // Değerlendir (Test) ekranı
+      quizDirection: savedPrefs.quizDirection || 'en-to-tr',
+      quizCount: savedPrefs.quizCount || 10,
+      quizQuestions: [],
+      quizIndex: 0,
+      selectedOption: null,
+      correctCount: 0,
+      wrongCount: 0,
+      missedWords: []
+    };
+
+    function getCurrentWordPool() {
+      const allWords = GitHubDataService.catalog;
+      if (AppState.sourceMode === 'category' && AppState.selectedCategoryId) {
+        return allWords.filter(w => w.category === AppState.selectedCategoryId);
+      }
+      if (AppState.selectedStage === 'all') {
+        return [...allWords];
+      }
+      const limit = Number(AppState.selectedStage);
+      return allWords.slice(0, limit);
+    }
+
+    function getCurrentContextTitle() {
+      if (AppState.sourceMode === 'category' && AppState.selectedCategoryId) {
+        const cat = CATEGORIES.find(c => c.id === AppState.selectedCategoryId);
+        return cat ? cat.name : 'Kategori';
+      }
+      if (AppState.selectedStage === 'all') {
+        return 'Tüm Kelimeler';
+      }
+      return `İlk ${AppState.selectedStage} Kelime`;
+    }
+
+    let toastTimeout = null;
+    function showToast(text, icon = '✨') {
+      const box = document.getElementById('toast-box');
+      const content = document.getElementById('toast-content');
+      content.innerHTML = `<span>${icon}</span><span>${text}</span>`;
+      box.classList.remove('opacity-0', 'translate-y-3');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.classList.add('opacity-0', 'translate-y-3');
+      }, 2200);
+    }
+
+    function navigateTo(viewName) {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      AppState.currentView = viewName;
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function goBack() {
+      switch (AppState.currentView) {
+        case 'categories':
+          navigateTo('home');
+          break;
+        case 'mode-select':
+          navigateTo(AppState.sourceMode === 'category' ? 'categories' : 'home');
+          break;
+        case 'learn':
+        case 'quiz-setup':
+          navigateTo('mode-select');
+          break;
+        case 'quiz-active':
+        case 'quiz-result':
+          navigateTo('quiz-setup');
+          break;
+        default:
+          navigateTo('home');
+      }
+    }
+
+    function toggleSoundSetting() {
+      const current = StorageService.loadUser().settings.soundEffects;
+      StorageService.updateSettings({ soundEffects: !current });
+      showToast(!current ? 'Ses efektleri açıldı.' : 'Ses efektleri kapatıldı.', !current ? '🔊' : '🔇');
+      renderApp();
+    }
+
+    /**
+     * ============================================================================
+     * 7. ÜST ÇUBUK RENDER
+     * ============================================================================
+     */
+    function renderHeader() {
+      const leftEl = document.getElementById('header-left');
+      const centerEl = document.getElementById('header-center');
+      const rightEl = document.getElementById('header-right');
+      const soundOn = StorageService.loadUser().settings.soundEffects;
+
+      const soundBtn = `
+        <button onclick="toggleSoundSetting()" aria-label="Ses Efektleri"
+          title="${soundOn ? 'Ses Efektleri Açık' : 'Ses Efektleri Kapalı'}"
+          class="w-11 h-11 rounded-2xl border border-slate-200 bg-white hover:bg-indigo-50 text-slate-700 flex items-center justify-center transition-colors cursor-pointer">
+          <span class="text-xl">${soundOn ? '🔊' : '🔇'}</span>
+        </button>
+      `;
+
+      // SADE ANA EKRAN ÜST ÇUBUĞU: İstatistik, rozet veya kalabalık bilgi yok.
+      if (AppState.currentView === 'home') {
+        leftEl.innerHTML = `
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-display font-black text-xl">
+              İ
+            </div>
+            <span class="font-display text-lg sm:text-xl font-extrabold text-slate-800">
+              İngilizce Kelime Dünyası
+            </span>
+          </div>
+        `;
+        centerEl.innerHTML = '';
+        rightEl.innerHTML = soundBtn;
+        return;
+      }
+
+      const viewTitles = {
+        'categories': 'Kategoriler',
+        'mode-select': getCurrentContextTitle(),
+        'learn': `${getCurrentContextTitle()} — Öğren`,
+        'quiz-setup': `${getCurrentContextTitle()} — Değerlendir`,
+        'quiz-active': `${getCurrentContextTitle()} — Test`,
+        'quiz-result': 'Test Sonucu'
+      };
+
+      leftEl.innerHTML = `
+        <button onclick="goBack()" aria-label="Geri Dön"
+          class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 font-bold text-base transition-colors cursor-pointer">
+          <span>←</span>
+          <span>Geri</span>
+        </button>
+      `;
+
+      centerEl.innerHTML = `
+        <h1 class="font-display text-base sm:text-xl font-extrabold text-slate-800 truncate">
+          ${viewTitles[AppState.currentView] || ''}
+        </h1>
+      `;
+
+      rightEl.innerHTML = `
+        ${soundBtn}
+        <button onclick="navigateTo('home')" aria-label="Ana Sayfa"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-base transition-colors cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+          </svg>
+          <span class="hidden sm:inline">Ana Sayfa</span>
+        </button>
+      `;
+    }
+
+    /**
+     * ============================================================================
+     * 8. SAYFA GÖRÜNÜMLERİ (KADEMELİ AÇILIM)
+     * ============================================================================
+     */
+
+    // --- 8.1 SADE ANA EKRAN (YALNIZCA 2 BÜYÜK SEÇENEK KARTI) ---
+    function renderHomeView() {
+      return `
+        <div class="screen-enter w-full max-w-4xl mx-auto my-auto py-4">
+          <div class="text-center mb-8 sm:mb-12">
+            <h1 class="font-display text-3xl sm:text-5xl font-black text-slate-800 tracking-tight mb-3">
+              İngilizce Kelime Dünyası
+            </h1>
+            <p class="text-lg sm:text-xl text-slate-500 font-medium">
+              Başlamak için aşağıdan bir bölüm seç.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
+            <!-- 1. KATEGORİLER -->
+            <button onclick="enterCategories()"
+              class="group text-left bg-white hover:bg-indigo-50/40 border-2 border-slate-200 hover:border-indigo-600 rounded-3xl p-8 sm:p-10 transition-all duration-200 flex flex-col justify-between min-h-[240px] sm:min-h-[280px] cursor-pointer focus:outline-none focus:ring-4 focus:ring-indigo-200">
+              <div class="w-20 h-20 rounded-2xl bg-indigo-50 border border-indigo-100 p-3 flex items-center justify-center mb-6 group-hover:scale-105 transition-transform">
+                <img src="${getNotoSvgUrl('📚')}" alt="" class="w-full h-full object-contain" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+                <span style="display:none;" class="text-4xl">📚</span>
+              </div>
+              <div>
+                <h2 class="font-display text-2xl sm:text-3xl font-black text-slate-800 group-hover:text-indigo-700 mb-2">
+                  Kategoriler
+                </h2>
+                <p class="text-base sm:text-lg text-slate-500 font-medium">
+                  Hayvanlar, meyveler, renkler, okul ve konulara göre kelimeleri seç.
+                </p>
+              </div>
+            </button>
+
+            <!-- 2. KELİME ÖĞREN -->
+            <button onclick="enterAllWords()"
+              class="group text-left bg-white hover:bg-purple-50/40 border-2 border-slate-200 hover:border-brand-purple rounded-3xl p-8 sm:p-10 transition-all duration-200 flex flex-col justify-between min-h-[240px] sm:min-h-[280px] cursor-pointer focus:outline-none focus:ring-4 focus:ring-purple-200">
+              <div class="w-20 h-20 rounded-2xl bg-purple-50 border border-purple-100 p-3 flex items-center justify-center mb-6 group-hover:scale-105 transition-transform">
+                <img src="${getNotoSvgUrl('✨')}" alt="" class="w-full h-full object-contain" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+                <span style="display:none;" class="text-4xl">✨</span>
+              </div>
+              <div>
+                <h2 class="font-display text-2xl sm:text-3xl font-black text-slate-800 group-hover:text-brand-purple mb-2">
+                  Kelime Öğren
+                </h2>
+                <p class="text-base sm:text-lg text-slate-500 font-medium">
+                  Tüm kelimeleri aşamalara göre öğren veya kendini test et.
+                </p>
+              </div>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function enterCategories() {
+      AppState.sourceMode = 'category';
+      navigateTo('categories');
+    }
+
+    function enterAllWords() {
+      AppState.sourceMode = 'all';
+      AppState.selectedCategoryId = null;
+      navigateTo('mode-select');
+    }
+
+    // --- 8.2 KATEGORİLER EKRANI ---
+    function renderCategoriesView() {
+      const catalog = GitHubDataService.catalog;
+
+      const cardsHtml = CATEGORIES.map(cat => {
+        const words = catalog.filter(w => w.category === cat.id);
+        const count = words.length;
+        const learnedCount = words.filter(w => StorageService.isLearned(w.id)).length;
+        const remainingCount = count - learnedCount;
+        const svgUrl = getNotoSvgUrl(cat.emoji);
+        return `
+          <button onclick="selectCategory('${cat.id}')"
+            class="group bg-white hover:bg-indigo-50/40 border-2 border-slate-200 hover:border-indigo-500 rounded-3xl p-5 sm:p-6 text-left transition-all duration-200 flex items-center gap-4 cursor-pointer focus:outline-none focus:ring-4 focus:ring-indigo-200">
+            <div class="w-16 h-16 rounded-2xl ${cat.color} border p-2.5 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <img src="${svgUrl}" alt="" loading="lazy" class="w-full h-full object-contain" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+              <span style="display:none;" class="text-3xl">${cat.emoji}</span>
+            </div>
+            <div class="min-w-0">
+              <h2 class="font-display text-lg sm:text-xl font-extrabold text-slate-800 group-hover:text-indigo-700 truncate">
+                ${cat.name}
+              </h2>
+              <p class="text-base font-semibold text-slate-500 mt-1">
+                ${count} kelime · <span class="text-emerald-600">${learnedCount} öğrenildi</span> · <span class="text-amber-600">${remainingCount} öğrenilmedi</span>
+              </p>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="screen-enter w-full">
+          <p class="text-center text-lg text-slate-600 font-semibold mb-6 sm:mb-8">
+            Çalışmak istediğin kategoriyi seç:
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            ${cardsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function selectCategory(catId) {
+      AppState.sourceMode = 'category';
+      AppState.selectedCategoryId = catId;
+      navigateTo('mode-select');
+    }
+
+    // --- 8.3 ÖĞREN / DEĞERLENDİR SEÇİM EKRANI ---
+    function renderModeSelectView() {
+      const totalCatalog = GitHubDataService.catalog.length;
+      const activePool = getCurrentWordPool();
+
+      let stagesHtml = '';
+      if (AppState.sourceMode === 'all') {
+        const stageDefs = [
+          { key: 'all', label: `Tüm Kelimeler (${totalCatalog})`, ready: true },
+          { key: 100, label: 'İlk 100 Kelime', ready: totalCatalog >= 100 },
+          { key: 200, label: 'İlk 200 Kelime', ready: totalCatalog >= 200 },
+          { key: 300, label: 'İlk 300 Kelime', ready: totalCatalog >= 300 },
+          { key: 500, label: 'İlk 500 Kelime', ready: totalCatalog >= 500 },
+          { key: 1000, label: 'İlk 1000 Kelime', ready: totalCatalog >= 1000 }
+        ];
+
+        const buttons = stageDefs.map(st => {
+          const isSelected = String(AppState.selectedStage) === String(st.key);
+          const countInfo = st.key === 'all'
+            ? `${totalCatalog} kelime hazır`
+            : (st.ready ? `${st.key}/${st.key} hazır` : `${totalCatalog}/${st.key} hazır`);
+
+          return `
+            <button onclick="selectStage('${st.key}')"
+              class="p-4 rounded-2xl border-2 text-left transition-all cursor-pointer
+              ${isSelected
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'bg-white text-slate-800 border-slate-200 hover:border-indigo-400'}">
+              <div class="font-display text-sm sm:text-base font-extrabold">${st.label}</div>
+              <div class="text-xs font-bold mt-1 ${isSelected ? 'text-indigo-100' : (st.ready ? 'text-emerald-600' : 'text-amber-600')}">
+                ${countInfo}
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        stagesHtml = `
+          <div class="bg-white border-2 border-slate-200 rounded-3xl p-5 sm:p-6 mb-6 sm:mb-8">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <span class="font-display text-base sm:text-lg font-extrabold text-slate-800">Öğrenme Aşaması Seç:</span>
+              <span class="text-sm font-bold text-indigo-700 bg-indigo-50 px-3.5 py-1 rounded-xl">
+                Seçili Havuz: ${activePool.length} Kelime
+              </span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              ${buttons}
+            </div>
+          </div>
+        `;
+      }
+
+      let categoryProgressHtml = '';
+      if (AppState.sourceMode === 'category' && AppState.selectedCategoryId) {
+        const user = StorageService.loadUser();
+        const learnedWords = activePool.filter(w => StorageService.isLearned(w.id));
+        const unlearnedWords = activePool.filter(w => !StorageService.isLearned(w.id));
+        const wordRows = (items, learned) => items.map(w => `
+          <div class=\"flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl ${learned ? 'bg-emerald-50' : 'bg-slate-50'}\">
+            <div class=\"min-w-0\"><span class=\"font-extrabold text-slate-800\">${w.en}</span><span class=\"text-slate-500 ml-2 text-sm\">${w.tr}</span></div>
+            <span class=\"text-xs font-bold shrink-0 ${learned ? 'text-emerald-700' : 'text-amber-700'}\">${learned ? 'Öğrenildi ✓' : `${StorageService.getCorrectAnswerCount(w.id)}/3 doğru`}</span>
+          </div>
+        `).join('') || '<p class=\"text-sm text-slate-400 px-2 py-3\">Henüz kelime yok.</p>';
+        const learnedCount = learnedWords.length;
+        const pct = activePool.length ? Math.round(learnedCount / activePool.length * 100) : 0;
+        categoryProgressHtml = `
+          <section class=\"bg-white border-2 border-slate-200 rounded-3xl p-5 sm:p-6 mb-6\">
+            <div class=\"flex flex-wrap items-center justify-between gap-2 mb-3\">
+              <h2 class=\"font-display text-xl font-extrabold text-slate-800\">Kelime Durumu</h2>
+              <span class=\"text-sm font-bold text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-xl\">${learnedCount} / ${activePool.length} öğrenildi</span>
+            </div>
+            <div class=\"h-3 bg-slate-100 rounded-full overflow-hidden mb-5\"><div class=\"h-full bg-emerald-500 rounded-full\" style=\"width:${pct}%\"></div></div>
+            <div class=\"grid grid-cols-1 md:grid-cols-2 gap-4\">
+              <div><div class=\"font-display font-extrabold text-emerald-700 mb-2\">Öğrenilenler (${learnedWords.length})</div><div class=\"space-y-2 max-h-64 overflow-y-auto pr-1\">${wordRows(learnedWords, true)}</div></div>
+              <div><div class=\"font-display font-extrabold text-amber-700 mb-2\">Öğrenilmeyenler (${unlearnedWords.length})</div><div class=\"space-y-2 max-h-64 overflow-y-auto pr-1\">${wordRows(unlearnedWords, false)}</div></div>
+            </div>
+          </section>
+        `;
+      }
+
+      return `
+        <div class="screen-enter w-full max-w-4xl mx-auto my-auto">
+          ${categoryProgressHtml}
+          ${stagesHtml}
+          <div class="text-center mb-6 sm:mb-8">
+            <p class="text-lg sm:text-xl font-bold text-slate-600"><span class="text-indigo-600 font-extrabold">${activePool.length} kelime</span> ile ne yapmak istersin?</p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <button onclick="openLearnOptions()" class="group text-left bg-white hover:bg-indigo-50/40 border-2 border-slate-200 hover:border-indigo-600 rounded-3xl p-7 sm:p-8 transition-all flex items-center gap-5 min-h-[150px] cursor-pointer">
+              <div class="w-16 h-16 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-3xl shrink-0">📖</div>
+              <div><h2 class="font-display text-xl sm:text-2xl font-black text-slate-800 group-hover:text-indigo-700 mb-1">Öğren</h2><p class="text-sm sm:text-base text-slate-500 font-medium">Kelime kartlarıyla çalış.</p></div>
+            </button>
+            <button onclick="openAssessmentOptions()" class="group text-left bg-white hover:bg-purple-50/40 border-2 border-slate-200 hover:border-purple-500 rounded-3xl p-7 sm:p-8 transition-all flex items-center gap-5 min-h-[150px] cursor-pointer">
+              <div class="w-16 h-16 rounded-2xl bg-purple-600 text-white flex items-center justify-center text-3xl shrink-0">🎯</div>
+              <div><h2 class="font-display text-xl sm:text-2xl font-black text-slate-800 group-hover:text-purple-700 mb-1">Değerlendir</h2><p class="text-sm sm:text-base text-slate-500 font-medium">Kelimelerle değerlendirme yap.</p></div>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderWordScopeOptions(mode) {
+      const pool = getCurrentWordPool();
+      const unlearnedCount = pool.filter(w => !StorageService.isLearned(w.id)).length;
+      const isLearn = mode === 'learn';
+      const heading = isLearn ? 'Nasıl çalışmak istersin?' : 'Hangi kelimeleri değerlendirelim?';
+      const allTitle = isLearn ? 'Tüm Kelimeler' : 'Tüm Kelimeleri Değerlendir';
+      const unlearnedTitle = isLearn ? 'Öğrenilmeyen Kelimeler' : 'Öğrenilmeyen Kelimeleri Değerlendir';
+      const allDesc = isLearn ? 'Bu bölümdeki bütün kelimeleri sırayla çalış.' : 'Bu bölümdeki bütün kelimelerden soru sor.';
+      const unlearnedDesc = isLearn ? 'Henüz öğrenmediğin kelimelerle çalış.' : 'Yalnızca henüz öğrenmediğin kelimelerden soru sor.';
+      return `
+        <div class="screen-enter w-full max-w-4xl mx-auto my-auto">
+          <div class="text-center mb-7"><h2 class="font-display text-2xl sm:text-3xl font-black text-slate-800 mb-2">${heading}</h2><p class="text-slate-500 font-semibold">${getCurrentContextTitle()} · ${pool.length} kelime</p></div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <button onclick="${isLearn ? 'startLearnMode()' : 'openQuizSetup(false)'}" class="group text-left bg-white hover:bg-indigo-50/40 border-2 border-slate-200 hover:border-indigo-500 rounded-3xl p-7 sm:p-8 transition-all flex items-center gap-5 min-h-[155px] cursor-pointer">
+              <div class="w-16 h-16 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-3xl shrink-0">${isLearn ? '📚' : '🎯'}</div>
+              <div><h3 class="font-display text-xl sm:text-2xl font-black text-slate-800 group-hover:text-indigo-700 mb-1">${allTitle}</h3><p class="text-sm sm:text-base text-slate-500 font-medium">${allDesc}</p><p class="text-sm font-extrabold text-indigo-600 mt-2">${pool.length} kelime</p></div>
+            </button>
+            <button onclick="${isLearn ? 'startLearnMode(null, true)' : 'openQuizSetup(true)'}" class="group text-left bg-white hover:bg-amber-50/50 border-2 border-amber-200 hover:border-amber-500 rounded-3xl p-7 sm:p-8 transition-all flex items-center gap-5 min-h-[155px] cursor-pointer">
+              <div class="w-16 h-16 rounded-2xl bg-amber-500 text-white flex items-center justify-center text-3xl shrink-0">🔎</div>
+              <div><h3 class="font-display text-xl sm:text-2xl font-black text-slate-800 group-hover:text-amber-700 mb-1">${unlearnedTitle}</h3><p class="text-sm sm:text-base text-slate-500 font-medium">${unlearnedDesc}</p><p class="text-sm font-extrabold text-amber-700 mt-2">${unlearnedCount} kelime</p></div>
+            </button>
+          </div>
+          <button onclick="navigateTo('mode-select')" class="mt-6 w-full py-3 rounded-2xl bg-white border-2 border-slate-200 text-slate-600 font-bold hover:bg-slate-50">← Geri</button>
+        </div>
+      `;
+    }
+
+    function renderLearnOptionsView() { return renderWordScopeOptions('learn'); }
+    function renderAssessmentOptionsView() { return renderWordScopeOptions('quiz'); }
+    function openLearnOptions() { navigateTo('learn-options'); }
+    function openAssessmentOptions() { navigateTo('assessment-options'); }
+
+    function selectStage(stageKey) {
+      AppState.selectedStage = stageKey;
+      StorageService.updateSettings({ selectedStage: stageKey });
+      renderApp();
+    }
+
+    // --- 8.4 ÖĞREN EKRANI (KELİME KARTLARI) ---
+    function startLearnMode(customList = null, onlyUnlearned = false) {
+      const basePool = customList || getCurrentWordPool();
+      const pool = onlyUnlearned ? basePool.filter(w => !StorageService.isLearned(w.id)) : basePool;
+      if (pool.length === 0) {
+        showToast(onlyUnlearned ? 'Öğrenilmeyen kelime kalmadı. Harikasın!' : 'Bu bölümde henüz kelime bulunmuyor.', 'ℹ️');
+        return;
+      }
+      AppState.learnOnlyUnlearned = onlyUnlearned;
+      AppState.learnPool = pool;
+      AppState.learnIndex = 0;
+      AppState.isFlipped = false;
+      navigateTo('learn');
+    }
+
+    function renderLearnView() {
+      const list = AppState.learnPool;
+      const total = list.length;
+      const word = list[AppState.learnIndex];
+      const learned = StorageService.isLearned(word.id);
+      const isFirst = AppState.learnIndex === 0;
+      const isLast = AppState.learnIndex === total - 1;
+      const safeEn = word.en.replace(/'/g, "\\'");
+      const safeExEn = word.exEn.replace(/'/g, "\\'");
+
+      return `
+        <div class="screen-enter w-full max-w-2xl mx-auto my-auto">
+          <!-- Üst Sayaç ve Kelime Türü -->
+          <div class="flex items-center justify-between mb-4 px-1">
+            <span class="text-base sm:text-lg font-extrabold text-slate-500">
+              ${AppState.learnIndex + 1} / ${total}
+            </span>
+            <span class="text-sm font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-3.5 py-1.5 rounded-xl">
+              ${word.type}
+            </span>
+          </div>
+
+          <!-- 3D Kelime Kartı -->
+          <div class="perspective-1000 w-full mb-5">
+            <div id="flashcard-inner" class="card-inner ${AppState.isFlipped ? 'is-flipped' : ''}">
+
+              <!-- ÖN YÜZ -->
+              <div onclick="flipCard()"
+                class="card-face bg-white border-2 ${learned ? 'border-emerald-400' : 'border-slate-200'} rounded-3xl p-6 sm:p-10 min-h-[390px] sm:min-h-[430px] flex flex-col items-center justify-between text-center cursor-pointer">
+
+                <div class="w-full flex items-center justify-between">
+                  <span class="text-sm font-bold text-slate-400">İngilizce</span>
+                  ${learned
+                    ? '<span class="text-sm font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl">Öğrendim ✓</span>'
+                    : '<span class="text-sm font-bold text-indigo-500">Çevirmek için dokun</span>'
+                  }
+                </div>
+
+                <div class="my-4 flex flex-col items-center">
+                  <div class="mb-4">
+                    ${renderVectorCardVisual(word.emoji)}
+                  </div>
+
+                  <h2 class="font-display text-4xl sm:text-5xl font-black text-slate-800 tracking-tight mb-6">
+                    ${word.en}
+                  </h2>
+
+                  <!-- Normal ve Yavaş Dinleme Butonları -->
+                  <div class="flex flex-wrap items-center justify-center gap-3">
+                    <button type="button" onclick="event.stopPropagation(); AudioManager.speak('${safeEn}', 0.9, this)"
+                      class="inline-flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-extrabold text-base sm:text-lg transition-all cursor-pointer">
+                      <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                      </svg>
+                      <span>Dinle</span>
+                    </button>
+
+                    <button type="button" onclick="event.stopPropagation(); AudioManager.speak('${safeEn}', 0.65, this)"
+                      class="inline-flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 active:scale-95 text-indigo-700 font-extrabold text-base transition-all cursor-pointer">
+                      <span>🐢 Yavaş Dinle</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="text-sm sm:text-base font-bold text-indigo-600">
+                  Türkçesini Gör →
+                </div>
+              </div>
+
+              <!-- ARKA YÜZ -->
+              <div onclick="flipCard()"
+                class="card-face card-back absolute inset-0 bg-indigo-50/90 border-2 border-indigo-400 rounded-3xl p-6 sm:p-10 min-h-[390px] sm:min-h-[430px] flex flex-col items-center justify-between text-center cursor-pointer">
+
+                <div class="w-full flex items-center justify-between">
+                  <span class="text-sm font-bold text-indigo-600">Türkçe Anlamı</span>
+                  <span class="text-sm font-bold text-slate-600">${word.emoji} ${word.en}</span>
+                </div>
+
+                <div class="my-3 w-full">
+                  <h2 class="font-display text-3xl sm:text-5xl font-black text-indigo-950 mb-5">
+                    ${word.tr}
+                  </h2>
+
+                  <!-- Örnek Cümle ve Türkçe Karşılığı -->
+                  <div onclick="event.stopPropagation()" class="bg-white rounded-2xl p-5 border border-indigo-200 text-left mb-5">
+                    <div class="flex items-start justify-between gap-3 mb-2">
+                      <p class="text-base sm:text-lg font-bold text-slate-800 leading-snug">
+                        "${word.exEn}"
+                      </p>
+                      <button type="button" onclick="AudioManager.speak('${safeExEn}', 0.88, this)"
+                        aria-label="Örnek Cümleyi Dinle"
+                        class="shrink-0 p-2.5 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-700 transition-colors cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                        </svg>
+                      </button>
+                    </div>
+                    <p class="text-sm sm:text-base font-medium text-slate-500">
+                      ${word.exTr}
+                    </p>
+                  </div>
+
+                  <div class="w-full sm:w-auto px-6 py-3 rounded-2xl bg-white/80 border border-indigo-200 text-indigo-700 font-bold text-sm">
+                    ${learned ? 'Bu kelime öğrenildi ✓' : `Değerlendirmede ${Math.min(StorageService.getCorrectAnswerCount(word.id), 3)}/3 kez doğru cevapla.`}
+                  </div>
+                </div>
+
+                <div class="text-sm font-bold text-indigo-600">
+                  Ön yüze dönmek için karta dokun
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Alt Kontrol Butonları: Önceki, Çevir / Öğrendim, Sonraki -->
+          <div class="grid grid-cols-3 gap-3">
+            <button onclick="prevCard()" ${isFirst ? 'disabled' : ''}
+              class="py-4 px-4 rounded-2xl font-extrabold text-base sm:text-lg flex items-center justify-center border-2 transition-all cursor-pointer
+              ${isFirst
+                ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
+                : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'}">
+              ← Önceki
+            </button>
+
+            <div class="py-4 px-2 rounded-2xl text-center text-xs sm:text-sm font-extrabold border-2 border-indigo-100 bg-indigo-50 text-indigo-700">
+              ${learned ? 'Öğrenildi ✓' : `${Math.min(StorageService.getCorrectAnswerCount(word.id), 3)}/3 doğru`}
+            </div>
+
+            <button onclick="nextCard()" ${isLast ? 'disabled' : ''}
+              class="py-4 px-4 rounded-2xl font-extrabold text-base sm:text-lg flex items-center justify-center border-2 transition-all cursor-pointer
+              ${isLast
+                ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
+                : 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600'}">
+              Sonraki →
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function flipCard() {
+      AppState.isFlipped = !AppState.isFlipped;
+      const inner = document.getElementById('flashcard-inner');
+      if (inner) {
+        inner.classList.toggle('is-flipped', AppState.isFlipped);
+      } else {
+        renderApp();
+      }
+    }
+
+    function prevCard() {
+      if (AppState.learnIndex > 0) {
+        AppState.learnIndex--;
+        AppState.isFlipped = false;
+        renderApp();
+      }
+    }
+
+    function nextCard() {
+      if (AppState.learnIndex < AppState.learnPool.length - 1) {
+        AppState.learnIndex++;
+        AppState.isFlipped = false;
+        renderApp();
+      }
+    }
+
+    function toggleLearnedCurrent() {
+      showToast('Bir kelime, değerlendirmede 3 kez doğru cevaplandığında öğrenilmiş sayılır.', 'ℹ️');
+    }
+
+
+    // --- 8.5 DEĞERLENDİR (TEST SEÇENEKLERİ EKRANI) ---
+    function openQuizSetup(onlyUnlearned = false) {
+      AppState.quizOnlyUnlearned = onlyUnlearned;
+      navigateTo('quiz-setup');
+    }
+
+    function renderQuizSetupView() {
+      const basePool = getCurrentWordPool();
+      const pool = AppState.quizOnlyUnlearned ? basePool.filter(w => !StorageService.isLearned(w.id)) : basePool;
+      const maxAvailable = pool.length;
+
+      const directions = [
+        { id: 'en-to-tr', title: 'İngilizce → Türkçe', desc: 'İngilizce kelimenin Türkçe anlamını seç' },
+        { id: 'tr-to-en', title: 'Türkçe → İngilizce', desc: 'Türkçe kelimenin İngilizce karşılığını seç' },
+        { id: 'mixed', title: 'Karışık Test', desc: 'Her iki yönden karışık sorular' }
+      ];
+
+      const isCategoryAssessment = (AppState.sourceMode === 'category' && !!AppState.selectedCategoryId) || AppState.quizOnlyUnlearned;
+
+      const dirCards = directions.map(d => {
+        const selected = AppState.quizDirection === d.id;
+        return `
+          <button onclick="setQuizDirection('${d.id}')"
+            class="p-5 rounded-2xl border-2 text-left transition-all cursor-pointer
+            ${selected
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'bg-white text-slate-800 border-slate-200 hover:border-indigo-400'}">
+            <div class="font-display text-lg sm:text-xl font-extrabold mb-1">${d.title}</div>
+            <div class="text-sm font-medium ${selected ? 'text-indigo-100' : 'text-slate-500'}">${d.desc}</div>
+          </button>
+        `;
+      }).join('');
+
+      const counts = [10, 20, 30, 50];
+      const countCards = counts.map(c => {
+        const selected = AppState.quizCount === c;
+        const subLabel = maxAvailable < c ? `Maks. ${maxAvailable} soru` : `${c} Soru`;
+        return `
+          <button onclick="setQuizCount(${c})" class="py-4 px-4 rounded-2xl border-2 text-center transition-all cursor-pointer ${selected ? 'bg-brand-purple text-white border-brand-purple' : 'bg-white text-slate-800 border-slate-200 hover:border-purple-400'}">
+            <div class="font-display text-xl font-black">${c} Soru</div>
+            <div class="text-xs font-bold mt-1 ${selected ? 'text-purple-100' : 'text-slate-500'}">${subLabel}</div>
+          </button>
+        `;
+      }).join('');
+      const finalQuestionTotal = isCategoryAssessment ? maxAvailable : Math.min(AppState.quizCount, maxAvailable);
+
+      return `
+        <div class="screen-enter w-full max-w-3xl mx-auto my-auto space-y-6">
+          <div class="bg-white border-2 border-slate-200 rounded-3xl p-6 sm:p-8">
+            <h2 class="font-display text-xl font-extrabold text-slate-800 mb-4">${AppState.quizOnlyUnlearned ? "Öğrenilmeyen Kelimeler – Test Türü" : "Test Türünü Seç"}</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              ${dirCards}
+            </div>
+          </div>
+
+          ${isCategoryAssessment ? `
+            <div class="bg-indigo-50 border-2 border-indigo-100 rounded-3xl p-5 sm:p-6 text-center">
+              <div class="font-display text-xl font-extrabold text-indigo-800">${AppState.quizOnlyUnlearned ? 'Öğrenilmeyen kelimeler değerlendirilecek.' : 'Bu bölümdeki tüm kelimeler sorulacak.'}</div>
+              <p class="text-indigo-700 font-semibold mt-1">${maxAvailable} kelimenin tamamı değerlendirilecek. Her kelimeyi toplam 3 kez doğru cevaplarsan öğrenilmiş sayılacak.</p>
+            </div>
+          ` : `
+            <div class="bg-white border-2 border-slate-200 rounded-3xl p-6">
+              <div class="font-display text-lg font-extrabold text-slate-800 mb-3">Soru sayısını seç</div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">${countCards}</div>
+            </div>
+          `}
+
+          <button onclick="startQuiz()"
+            class="w-full py-5 rounded-3xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-display font-black text-xl sm:text-2xl transition-all cursor-pointer">
+            Testi Başlat (${finalQuestionTotal} Soru)
+          </button>
+        </div>
+      `;
+    }
+
+    function setQuizDirection(dir) {
+      AppState.quizDirection = dir;
+      StorageService.updateSettings({ quizDirection: dir });
+      renderApp();
+    }
+
+    function setQuizCount(count) {
+      AppState.quizCount = count;
+      StorageService.updateSettings({ quizCount: count });
+      renderApp();
+    }
+
+    // --- 8.6 AKTİF TEST EKRANI ---
+    function shuffleList(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function startQuiz() {
+      const basePool = getCurrentWordPool();
+      const pool = AppState.quizOnlyUnlearned ? basePool.filter(w => !StorageService.isLearned(w.id)) : basePool;
+      const allWords = GitHubDataService.catalog;
+
+      if (pool.length === 0) {
+        showToast('Bu bölümde değerlendirilecek kelime bulunmuyor.', '⚠️');
+        return;
+      }
+
+      const isCategoryAssessment = (AppState.sourceMode === 'category' && !!AppState.selectedCategoryId) || AppState.quizOnlyUnlearned;
+      const targetCount = isCategoryAssessment ? pool.length : Math.min(AppState.quizCount, pool.length);
+      const chosenWords = shuffleList(pool).slice(0, targetCount);
+
+      AppState.quizQuestions = chosenWords.map(word => {
+        let dir = AppState.quizDirection;
+        if (dir === 'mixed') {
+          dir = Math.random() < 0.5 ? 'en-to-tr' : 'tr-to-en';
+        }
+
+        const inPool = pool.filter(w => w.id !== word.id);
+        const otherCategory = allWords.filter(w => w.id !== word.id && w.category !== word.category);
+        const distractorCandidates = [...shuffleList(inPool), ...shuffleList(otherCategory)];
+
+        const correctAnswer = dir === 'en-to-tr' ? word.tr : word.en;
+        const usedLabels = new Set([correctAnswer.toLowerCase()]);
+        const distractors = [];
+
+        for (const item of distractorCandidates) {
+          const candidateLabel = dir === 'en-to-tr' ? item.tr : item.en;
+          if (!usedLabels.has(candidateLabel.toLowerCase())) {
+            usedLabels.add(candidateLabel.toLowerCase());
+            distractors.push(candidateLabel);
+          }
+          if (distractors.length === 3) break;
+        }
+
+        return {
+          wordObj: word,
+          direction: dir,
+          promptText: dir === 'en-to-tr' ? word.en : word.tr,
+          audioText: word.en,
+          correctAnswer,
+          options: shuffleList([correctAnswer, ...distractors])
+        };
+      });
+
+      AppState.quizIndex = 0;
+      AppState.selectedOption = null;
+      AppState.correctCount = 0;
+      AppState.wrongCount = 0;
+      AppState.missedWords = [];
+      navigateTo('quiz-active');
+    }
+
+    function renderQuizActiveView() {
+      const idx = AppState.quizIndex;
+      const total = AppState.quizQuestions.length;
+      const q = AppState.quizQuestions[idx];
+      const answered = AppState.selectedOption !== null;
+      const progressPct = Math.round(((idx + (answered ? 1 : 0)) / total) * 100);
+      const safeAudio = q.audioText.replace(/'/g, "\\'");
+
+      const questionHint = q.direction === 'en-to-tr'
+        ? 'Bu İngilizce kelimenin Türkçe anlamı nedir?'
+        : 'Bu Türkçe kelimenin İngilizce karşılığı nedir?';
+
+      const optionsHtml = q.options.map((opt, i) => {
+        const badges = ['A', 'B', 'C', 'D'];
+        let cardStyle = 'bg-white hover:bg-indigo-50/60 border-slate-200 hover:border-indigo-400 text-slate-800';
+        let badgeStyle = 'bg-slate-100 text-slate-600';
+
+        if (answered) {
+          if (opt === q.correctAnswer) {
+            cardStyle = 'bg-emerald-50 border-emerald-500 text-emerald-950';
+            badgeStyle = 'bg-emerald-600 text-white';
+          } else if (opt === AppState.selectedOption) {
+            cardStyle = 'bg-rose-50 border-rose-500 text-rose-950';
+            badgeStyle = 'bg-rose-600 text-white';
+          } else {
+            cardStyle = 'bg-slate-50 border-slate-200 text-slate-400 opacity-70';
+          }
+        }
+
+        return `
+          <button onclick="chooseQuizOption(${i})" ${answered ? 'disabled' : ''}
+            class="w-full p-5 rounded-2xl border-2 text-left transition-all flex items-center gap-4 ${cardStyle} ${answered ? 'cursor-default' : 'cursor-pointer'}">
+            <span class="w-11 h-11 rounded-xl font-display font-black text-lg flex items-center justify-center shrink-0 ${badgeStyle}">
+              ${badges[i]}
+            </span>
+            <span class="font-display text-xl sm:text-2xl font-extrabold">${opt}</span>
+          </button>
+        `;
+      }).join('');
+
+      let feedbackHtml = '';
+      if (answered) {
+        const isCorrect = AppState.selectedOption === q.correctAnswer;
+        feedbackHtml = `
+          <div class="mt-6 p-5 rounded-3xl border-2 flex flex-col sm:flex-row items-center justify-between gap-4
+            ${isCorrect ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : 'bg-rose-50 border-rose-300 text-rose-950'}">
+            <div class="flex items-center gap-3 text-center sm:text-left">
+              <span class="text-3xl">${isCorrect ? '🎉' : '💡'}</span>
+              <div>
+                <div class="font-display text-lg font-black">
+                  ${isCorrect ? 'Harika! Doğru Cevap!' : 'Yanlış Cevap'}
+                </div>
+                ${isCorrect ? `<div class="text-sm font-bold mt-1">Bu kelime: ${Math.min(StorageService.getCorrectAnswerCount(q.wordObj.id), 3)}/3 doğru ${StorageService.isLearned(q.wordObj.id) ? '· Öğrenildi ✓' : ''}</div>` : ''}
+                ${!isCorrect ? `<div class="text-base font-bold">Doğru cevap: <span class="underline">${q.correctAnswer}</span></div>` : ''}
+              </div>
+            </div>
+            <button onclick="advanceQuiz()"
+              class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-extrabold text-lg transition-colors cursor-pointer">
+              ${idx + 1 < total ? 'Sonraki Soru →' : 'Sonucu Gör'}
+            </button>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="screen-enter w-full max-w-2xl mx-auto my-auto">
+          <div class="mb-5">
+            <div class="flex justify-between text-base font-extrabold text-slate-500 mb-2">
+              <span>Soru ${idx + 1} / ${total}</span>
+              <span>Doğru: ${AppState.correctCount}</span>
+            </div>
+            <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+              <div class="h-full bg-indigo-600 transition-all duration-300 rounded-full" style="width: ${progressPct}%"></div>
+            </div>
+          </div>
+
+          <div class="bg-white border-2 border-slate-200 rounded-3xl p-6 sm:p-9 text-center mb-5">
+            <p class="text-base sm:text-lg font-bold text-indigo-600 mb-4">
+              ${questionHint}
+            </p>
+
+            <h2 class="font-display text-3xl sm:text-5xl font-black text-slate-800 mb-5">
+              ${q.promptText}
+            </h2>
+
+            ${(q.direction === 'en-to-tr' || answered) ? `
+              <button type="button" onclick="AudioManager.speak('${safeAudio}', 0.9, this)"
+                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-extrabold text-base transition-colors cursor-pointer">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                </svg>
+                <span>Dinle</span>
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            ${optionsHtml}
+          </div>
+
+          ${feedbackHtml}
+        </div>
+      `;
+    }
+
+    function chooseQuizOption(optionIdx) {
+      if (AppState.selectedOption !== null) return;
+      const q = AppState.quizQuestions[AppState.quizIndex];
+      const chosen = q.options[optionIdx];
+      AppState.selectedOption = chosen;
+
+      const isCorrect = chosen === q.correctAnswer;
+      AudioManager.playTone(isCorrect);
+
+      if (isCorrect) {
+        AppState.correctCount++;
+        const correctTotal = StorageService.recordCorrectAnswer(q.wordObj.id);
+        if (correctTotal === 3) {
+          showToast(`"${q.wordObj.en}" artık öğrenildi!`, '🎉');
+        }
+      } else {
+        AppState.wrongCount++;
+        AppState.missedWords.push(q.wordObj);
+      }
+
+      if (q.direction === 'tr-to-en') {
+        AudioManager.speak(q.audioText, 0.9);
+      }
+
+      renderApp();
+    }
+
+    function advanceQuiz() {
+      if (AppState.quizIndex + 1 < AppState.quizQuestions.length) {
+        AppState.quizIndex++;
+        AppState.selectedOption = null;
+        renderApp();
+      } else {
+        const total = AppState.quizQuestions.length;
+        const percentage = Math.round((AppState.correctCount / total) * 100);
+        StorageService.recordQuiz({
+          context: getCurrentContextTitle(),
+          direction: AppState.quizDirection,
+          total,
+          correct: AppState.correctCount,
+          wrong: AppState.wrongCount,
+          percentage
+        });
+        navigateTo('quiz-result');
+      }
+    }
+
+    // --- 8.7 TEST SONUÇ EKRANI ---
+    function renderQuizResultView() {
+      const total = AppState.quizQuestions.length;
+      const correct = AppState.correctCount;
+      const wrong = AppState.wrongCount;
+      const percentage = Math.round((correct / total) * 100);
+      const hasMistakes = AppState.missedWords.length > 0;
+
+      let icon = '🌟';
+      let headline = 'Tebrikler! Harika Başarı!';
+      if (percentage < 50) {
+        icon = '💪';
+        headline = 'Güzel Deneme! Tekrar Çalışalım!';
+      } else if (percentage < 80) {
+        icon = '👏';
+        headline = 'Aferin! Çok İyi Gidiyorsun!';
+      }
+
+      const mistakesHtml = hasMistakes ? `
+        <div class="bg-white border-2 border-slate-200 rounded-3xl p-6 mb-6 text-left">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h3 class="font-display text-lg font-extrabold text-slate-800">
+              Yanlış Yapılan Kelimeler (${AppState.missedWords.length})
+            </h3>
+            <button onclick="studyMissedWords()"
+              class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors cursor-pointer">
+              Yanlışları Kartlarda Çalış →
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            ${AppState.missedWords.map(w => `
+              <div class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <div class="flex items-center gap-3">
+                  <span class="text-2xl">${w.emoji}</span>
+                  <div>
+                    <div class="font-display font-extrabold text-slate-800">${w.en}</div>
+                    <div class="text-sm font-semibold text-slate-500">${w.tr}</div>
+                  </div>
+                </div>
+                <button onclick="AudioManager.speak('${w.en.replace(/'/g, "\\'")}', 0.9, this)"
+                  aria-label="${w.en} dinle"
+                  class="p-2.5 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-700 transition-colors cursor-pointer">
+                  🔊
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      return `
+        <div class="screen-enter w-full max-w-2xl mx-auto my-auto text-center">
+          <div class="bg-white border-2 border-slate-200 rounded-3xl p-8 sm:p-10 mb-6">
+            <div class="text-6xl mb-4">${icon}</div>
+            <h2 class="font-display text-2xl sm:text-3xl font-black text-slate-800 mb-6">
+              ${headline}
+            </h2>
+
+            <div class="inline-block bg-indigo-50 border-2 border-indigo-200 rounded-3xl px-8 py-4 mb-8">
+              <div class="text-sm font-extrabold text-indigo-600 uppercase tracking-wider">Başarı Yüzdesi</div>
+              <div class="font-display text-5xl font-black text-indigo-700 mt-1">%${percentage}</div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+              <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-5">
+                <div class="font-display text-3xl font-black text-emerald-700">${correct}</div>
+                <div class="text-base font-extrabold text-emerald-800 mt-1">Doğru</div>
+              </div>
+              <div class="bg-rose-50 border border-rose-200 rounded-2xl p-5">
+                <div class="font-display text-3xl font-black text-rose-700">${wrong}</div>
+                <div class="text-base font-extrabold text-rose-800 mt-1">Yanlış</div>
+              </div>
+            </div>
+          </div>
+
+          ${mistakesHtml}
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <button onclick="startQuiz()"
+              class="py-4 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-display font-extrabold text-lg transition-colors cursor-pointer">
+              Tekrar Test Çöz
+            </button>
+            <button onclick="navigateTo('mode-select')"
+              class="py-4 px-6 rounded-2xl bg-white hover:bg-slate-50 border-2 border-slate-200 text-slate-700 font-display font-extrabold text-lg transition-colors cursor-pointer">
+              Bölüme Dön
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function studyMissedWords() {
+      if (AppState.missedWords.length > 0) {
+        startLearnMode([...AppState.missedWords]);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 9. KLAVYE KISAYOLLARI VE BAŞLATMA
+     * ============================================================================
+     */
+    window.addEventListener('keydown', (e) => {
+      if (AppState.currentView === 'learn') {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          nextCard();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          prevCard();
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          flipCard();
+        }
+      }
+    });
+
+    function renderApp() {
+      renderHeader();
+      const mainEl = document.getElementById('app-main');
+
+      switch (AppState.currentView) {
+        case 'home':
+          mainEl.innerHTML = renderHomeView();
+          break;
+        case 'categories':
+          mainEl.innerHTML = renderCategoriesView();
+          break;
+        case 'mode-select':
+          mainEl.innerHTML = renderModeSelectView();
+          break;
+        case 'learn-options':
+          mainEl.innerHTML = renderLearnOptionsView();
+          break;
+        case 'assessment-options':
+          mainEl.innerHTML = renderAssessmentOptionsView();
+          break;
+        case 'learn':
+          mainEl.innerHTML = renderLearnView();
+          break;
+        case 'quiz-setup':
+          mainEl.innerHTML = renderQuizSetupView();
+          break;
+        case 'quiz-active':
+          mainEl.innerHTML = renderQuizActiveView();
+          break;
+        case 'quiz-result':
+          mainEl.innerHTML = renderQuizResultView();
+          break;
+        default:
+          mainEl.innerHTML = renderHomeView();
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderApp();
+      FirebaseSync.start();
+      // Arka planda GitHub Gist Oxford 3000 JSON verisini çek ve 1000+ kelimelik havuzu önbelleğe al
+      GitHubDataService.syncFromGitHub();
+    });
+  </script>
+</body>
+</html>
